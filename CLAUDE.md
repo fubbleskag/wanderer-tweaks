@@ -56,6 +56,7 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 - **unsplashed:** hides the SVG with CSS and appends a separate `.wd-uns` box, rebuilt only when the SVG's `innerHTML` changes (cached in `data-wd-uns-sig`). What Wanderer draws comes from its `UnsplashedSignatureColumn.tsx` and `wormholeClassFillVars.ts`:
   - **First rect = class.** The fill is `var(--eve-wh-type-color-<class>)`: c1–c6, c13, high, low, null, thera, drifter, zarzakh. Abyss and penalty holes use the c6 colour. The labels are `C4`, `H`, `L`, `N`, `T`, `D`, `Z` and so on. The hard-coded `#833ca4` is Wanderer's default and means the class is unknown: no type set, or a multi-destination type (e.g. K162) with no destination picked. It's shown as `?`.
   - **Extra rects = status markers, up to two.** Mass markers sit at `x=0`: `#ffd700` half mass, `#af0000` verge of collapse. Time markers sit at `x=4`: `#a153ac` end of life (under 1h), `#d8b4fe` under 4h. The script shows mass as a dot at the top left and time as a dot at the top right. Markers are matched by colour; an unknown colour is classified by its `x`.
+  - Boxes wrap after 6 per row (`WRAP_AT`; Wanderer's own pills wrap at 4). They're a CSS grid with `--wd-cols` = min(count, 6), so right-aligned boxes stay flush.
   - **Tooltip:** our own `#wdt-tip`, shown instantly on hover. It's styled like Wanderer's popup (`--surface-card`, `--surface-border`, PrimeIcons) because the hidden SVG can't show Wanderer's own.
     - Its content comes from the signature: hover-time lookup through the SVG's fiber to the component's `props.signatures`, where pill *i* = signature *i*. It shows `eve_id`, `temporary_name`, the class, `type`, mass and time status from `custom_info` (`mass_status`: 1 half, 2 verge; `time_status`: 1 = 1h, 2 = 4h, 3 = 4.5h, 4/5/6 = 16/24/48h; `isCrit`), and `description`.
     - Without the fiber, it falls back to the class and the marker colours.
@@ -120,5 +121,4 @@ Notes:
 
 ## Open items
 
-- [ ] Unsplashed boxes sit in one row, but Wanderer wraps its pills after 4 (`COLS = 4`). Check a system with many unsplashed holes; if the row runs into neighbours, add `flex-wrap` with a 4-box width.
 - [ ] Optional: a CHANGELOG, and a GitHub Action that checks `@version` was bumped.

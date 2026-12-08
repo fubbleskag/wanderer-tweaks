@@ -201,6 +201,7 @@
   // =====================================================================
   const unsplashed = (() => {
     const SEL = '[class*="_Unsplashed_"]';
+    const WRAP_AT = 6; // boxes per row (Wanderer's own pills wrap at 4)
     // Class from the fill's CSS variable (var(--eve-wh-type-color-<class>)): [box label, tooltip name].
     // Classes not listed (c1–c6, c13) use the upper-cased class name for both.
     const CLASSES = {
@@ -231,8 +232,11 @@
     };
     const CSS = `
       ${SEL} > svg { display: none !important; }
-      .wd-uns { display: flex; gap: 2px; position: relative; top: 2px; }
-      [class*="_Unsplashed--right"] > .wd-uns { justify-content: flex-end; }
+      .wd-uns {
+        display: grid; grid-template-columns: repeat(var(--wd-cols, ${WRAP_AT}), max-content);
+        gap: 3px 2px; position: relative; top: 2px;
+      }
+      [class*="_Unsplashed--right"] > .wd-uns { justify-content: end; }
       .wd-uns-item {
         position: relative; min-width: 16px; height: 12px; padding: 0 2px;
         border-radius: 2px; box-sizing: border-box;
@@ -323,6 +327,7 @@
         }
         box.appendChild(item);
       });
+      box.style.setProperty('--wd-cols', Math.max(1, Math.min(box.children.length, WRAP_AT)));
       if (tipItem && !tipItem.isConnected) hideTip();
     }
 
