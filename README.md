@@ -32,11 +32,11 @@ Your userscript manager will open an install page. Click **Install**.
 
 ### 3. Reload Wanderer
 
-Open your Wanderer map, or reload it if it's already open. The **Wanderer Tweaks button**, a small tree-diagram icon, now appears in Wanderer's toolbar:
+Open your Wanderer map, or reload it if it's already open. A **Redraw map button**, a small tree-diagram icon, now appears in Wanderer's toolbar:
 - in the bar on the right of the screen (Wanderer's default), just below the search button
 - or, if you've switched Wanderer to its top menu, next to the search button
 
-If your corp or alliance runs its own Wanderer site, follow the next section first. Otherwise the button won't appear.
+If your corp or alliance runs its own Wanderer site, follow the next section first. Otherwise nothing will appear.
 
 ## Using a self-hosted Wanderer
 
@@ -80,14 +80,20 @@ Greasemonkey (Firefox) isn't supported, because it can't run scripts in the page
 
 ## Using it
 
-Click the **Wanderer Tweaks button** (the tree-diagram icon) in Wanderer's toolbar:
+### Redraw map
 
-- **Redraw map** arranges the current map as a tree. This item only appears while Tree layout is turned on.
-  - Your map needs a system with the **Home** status.
-  - Locked systems stay where they are.
-  - Systems that aren't connected to Home aren't moved.
-  - Moves are saved like normal drags, so everyone on the map sees the new layout.
-- **Settings** turns each feature on or off and chooses Normal or Compact spacing for the tree. Changes apply immediately and are remembered.
+Click the **Redraw map button** (the tree-diagram icon) in Wanderer's toolbar. The current map is arranged as a tree, starting from Home.
+
+- Your map needs a system with the **Home** status.
+- Locked systems stay where they are.
+- Systems that aren't connected to Home aren't moved.
+- Moves are saved like normal drags, so everyone on the map sees the new layout.
+
+The button only appears while **Tree layout** is turned on.
+
+### Settings
+
+Open Wanderer's **Map user settings** (the cog icon) and choose the **Wanderer Tweaks** tab. There you can turn each feature on or off and choose Normal or Compact spacing for the tree. Changes apply immediately and are remembered.
 
 ## Updates
 
@@ -95,8 +101,9 @@ Tampermonkey checks for new versions automatically, roughly once a day. To updat
 
 ## Troubleshooting
 
-- **No Wanderer Tweaks button:**
+- **No Redraw map button, or no Wanderer Tweaks tab in Map user settings:**
   - Check that the script is enabled in your userscript manager.
+  - The button is hidden while **Tree layout** is turned off. Check the Wanderer Tweaks tab in Map user settings.
   - On a self-hosted Wanderer, check that you've added your site's address (see [Using a self-hosted Wanderer](#using-a-self-hosted-wanderer)).
   - On Chrome or Edge, check that **Allow User Scripts** is turned on (see step 1).
   - Reload the page.

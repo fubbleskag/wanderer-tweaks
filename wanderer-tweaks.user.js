@@ -99,6 +99,98 @@
     document.querySelector(`.react-flow__node:has(${HOME_INNER})`);
 
   // =====================================================================
+  //  Tooltip (shared): styled like Wanderer's own tooltips, shown instantly on hover
+  // =====================================================================
+  const tooltip = (() => {
+    addStyle(`
+      #wdt-tip {
+        position: fixed; z-index: 9999; pointer-events: none;
+        display: flex; flex-direction: column; gap: 2px;
+        padding: 4px 8px; border-radius: 6px;
+        background: var(--surface-card, #1e1e2e); border: 1px solid var(--surface-border, #333);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        color: #d4d4d4; font-size: 12px; line-height: 1.4; white-space: nowrap;
+      }
+      #wdt-tip.wdt-tip-top { transform: translate(-50%, -100%); }
+      #wdt-tip.wdt-tip-bottom { transform: translate(-50%, 0); }
+      #wdt-tip.wdt-tip-left { transform: translate(-100%, -50%); }
+      #wdt-tip .wdt-tip-id { color: #f8fafc; font-weight: 700; }
+      #wdt-tip .wdt-tip-row { display: flex; align-items: center; gap: 6px; }
+      #wdt-tip .wdt-tip-cls { font-weight: 700; }
+      #wdt-tip .wdt-tip-dim { color: #a3a3a3; }
+      #wdt-tip i { font-size: 11px; }
+      #wdt-tip .wdt-tip-desc { color: #a3a3a3; max-width: 260px; white-space: normal; }
+    `);
+    const targets = []; // [selector, build(el) => { content, side } | null]
+    let tip = null;     // the tooltip element, while shown
+    let owner = null;   // the element it belongs to
+
+    function place(r, side) {
+      tip.className = `wdt-tip-${side}`;
+      if (side === 'left') {
+        tip.style.left = `${r.left - 6}px`;
+        tip.style.top = `${r.top + r.height / 2}px`;
+      } else {
+        tip.style.left = `${r.left + r.width / 2}px`;
+        tip.style.top = side === 'top' ? `${r.top - 4}px` : `${r.bottom + 4}px`;
+      }
+    }
+
+    function show(el, content, side) {
+      hide();
+      tip = content;
+      tip.id = 'wdt-tip';
+      owner = el;
+      document.body.appendChild(tip);
+      const r = el.getBoundingClientRect();
+      place(r, side);
+      if (side === 'top' && tip.getBoundingClientRect().top < 0) place(r, 'bottom'); // no room above
+    }
+
+    function hide() {
+      if (tip) tip.remove();
+      tip = owner = null;
+    }
+
+    function match(node) {
+      for (const [sel, build] of targets) {
+        const el = node && node.closest ? node.closest(sel) : null;
+        if (el) return { el, build };
+      }
+      return null;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+      const m = match(e.target);
+      if (!m || m.el === owner) return;
+      const t = m.build(m.el);
+      if (t) show(m.el, t.content, t.side);
+    }, true);
+    document.addEventListener('mouseout', (e) => {
+      if (!owner) return;
+      const from = match(e.target), to = match(e.relatedTarget);
+      if (from && from.el === owner && (!to || to.el !== owner)) hide();
+    }, true);
+    // Clicking, panning or zooming the map moves things away from the tooltip
+    document.addEventListener('mousedown', hide, true);
+    document.addEventListener('wheel', hide, true);
+
+    // A simple one-line tooltip
+    function textContent(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d;
+    }
+
+    return {
+      register: (selector, build) => targets.push([selector, build]),
+      hide,
+      owner: () => owner,
+      text: textContent,
+    };
+  })();
+
+  // =====================================================================
   //  Feature 1: sort signatures by temp name (Info column)
   // =====================================================================
   const sigSort = (() => {
@@ -250,28 +342,8 @@
       }
       .wd-uns-item[data-mass]::before { left: -2px; background: var(--wd-mass); }
       .wd-uns-item[data-time]::after { right: -2px; background: var(--wd-time); }
-
-      /* Tooltip, styled like Wanderer's own unsplashed-signature tooltip */
-      #wdt-tip {
-        position: fixed; z-index: 9999; pointer-events: none;
-        transform: translate(-50%, -100%);
-        display: flex; flex-direction: column; gap: 2px;
-        padding: 4px 8px; border-radius: 6px;
-        background: var(--surface-card, #1e1e2e); border: 1px solid var(--surface-border, #333);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-        color: #d4d4d4; font-size: 12px; line-height: 1.4; white-space: nowrap;
-      }
-      #wdt-tip.wdt-below { transform: translate(-50%, 0); }
-      #wdt-tip .wdt-tip-id { color: #f8fafc; font-weight: 700; }
-      #wdt-tip .wdt-tip-row { display: flex; align-items: center; gap: 6px; }
-      #wdt-tip .wdt-tip-cls { font-weight: 700; }
-      #wdt-tip .wdt-tip-dim { color: #a3a3a3; }
-      #wdt-tip i { font-size: 11px; }
-      #wdt-tip .wdt-tip-desc { color: #a3a3a3; max-width: 260px; white-space: normal; }
     `;
     let styleEl = null;
-    let tip = null;      // the tooltip element, while shown
-    let tipItem = null;  // the box it belongs to
 
     // [label, tooltip name]. A hard-coded fill (Wanderer's default, #833ca4) means the
     // destination class isn't known: no type set, or a multi-destination type like K162.
@@ -328,10 +400,10 @@
         box.appendChild(item);
       });
       box.style.setProperty('--wd-cols', Math.max(1, Math.min(box.children.length, WRAP_AT)));
-      if (tipItem && !tipItem.isConnected) hideTip();
+      if (tooltip.owner() && !tooltip.owner().isConnected) tooltip.hide();
     }
 
-    // ---- tooltip ----
+    // ---- tooltip content ----
 
     // The signature behind a box, from the props of Wanderer's unsplashed component
     function signatureOf(item) {
@@ -369,7 +441,6 @@
 
     function buildTip(item) {
       const el = document.createElement('div');
-      el.id = 'wdt-tip';
       const sig = signatureOf(item);
       const fill = item.style.background;
 
@@ -400,48 +471,15 @@
       return el;
     }
 
-    function showTip(item) {
-      if (tipItem === item) return;
-      hideTip();
-      tip = buildTip(item);
-      tipItem = item;
-      document.body.appendChild(tip);
-      const r = item.getBoundingClientRect();
-      tip.style.left = `${r.left + r.width / 2}px`;
-      tip.style.top = `${r.top - 4}px`;
-      if (tip.getBoundingClientRect().top < 0) {  // no room above: show below
-        tip.classList.add('wdt-below');
-        tip.style.top = `${r.bottom + 4}px`;
-      }
-    }
-
-    function hideTip() {
-      if (tip) tip.remove();
-      tip = tipItem = null;
-    }
-
-    const itemOf = (node) => (node && node.closest ? node.closest('.wd-uns-item') : null);
-    function onOver(e) {
-      const item = itemOf(e.target);
-      if (item) showTip(item);
-    }
-    function onOut(e) {
-      if (tipItem && itemOf(e.target) === tipItem && itemOf(e.relatedTarget) !== tipItem) hideTip();
-    }
-    // Panning or zooming the map moves the box away from the tooltip
-    const LISTENERS = [['mouseover', onOver], ['mouseout', onOut], ['mousedown', hideTip], ['wheel', hideTip]];
+    tooltip.register('.wd-uns-item', (item) => ({ content: buildTip(item), side: 'top' }));
 
     return {
       tick() {
-        if (!styleEl) {
-          styleEl = addStyle(CSS);
-          LISTENERS.forEach(([t, fn]) => document.addEventListener(t, fn, true));
-        }
+        if (!styleEl) styleEl = addStyle(CSS);
         document.querySelectorAll(SEL).forEach(render);
       },
       stop() {
-        hideTip();
-        LISTENERS.forEach(([t, fn]) => document.removeEventListener(t, fn, true));
+        tooltip.hide();
         if (styleEl) { styleEl.remove(); styleEl = null; }
         document.querySelectorAll('.wd-uns').forEach((b) => b.remove());
         document.querySelectorAll(SEL).forEach((d) => delete d.dataset.wdUnsSig);
@@ -763,7 +801,7 @@
   })();
 
   // =====================================================================
-  //  Toolbar button, menu and settings panel
+  //  Toolbar button: redraws the map (shown while Tree layout is on)
   // =====================================================================
   const ui = (() => {
     const BTN_ID = 'wdt-btn';
@@ -774,59 +812,6 @@
       right: { btnClass: `${BTN_CLASS} py-2 h-auto min-h-auto`, icon: 'pi pi-sitemap', spin: 'pi pi-spin pi-spinner' },
     };
 
-    addStyle(`
-      #wdt-menu {
-        position: fixed; z-index: 10000; min-width: 170px; padding: 4px;
-        display: flex; flex-direction: column;
-        background: rgba(23, 23, 23, 0.97); color: #e5e7eb;
-        border: 1px solid rgba(107, 114, 128, 0.4); border-radius: 4px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); font-size: 13px;
-      }
-      #wdt-menu button {
-        display: flex; align-items: center; gap: 8px;
-        text-align: left; padding: 6px 10px; border-radius: 3px;
-        background: transparent; color: inherit; border: 0; cursor: pointer;
-      }
-      #wdt-menu button:hover { background: rgba(192, 132, 252, 0.2); }
-      #wdt-menu .wdt-sub { margin-left: auto; color: #9ca3af; font-size: 11px; }
-
-      #wdt-overlay {
-        position: fixed; inset: 0; z-index: 10001;
-        background: rgba(0, 0, 0, 0.55);
-        display: flex; align-items: center; justify-content: center;
-      }
-      #wdt-panel {
-        width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
-        background: #1c1c1c; color: #e5e7eb; border-radius: 6px;
-        border: 1px solid rgba(107, 114, 128, 0.35);
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); font-size: 13px;
-      }
-      #wdt-panel header {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 14px 16px 10px; font-size: 16px; font-weight: 600;
-      }
-      #wdt-panel header button {
-        background: none; border: 0; color: #9ca3af; font-size: 18px; cursor: pointer; line-height: 1;
-      }
-      #wdt-panel header button:hover { color: #fff; }
-      #wdt-panel .wdt-info {
-        padding: 0 16px 12px; color: #9ca3af; line-height: 1.45;
-        border-bottom: 1px dotted rgba(107, 114, 128, 0.5);
-      }
-      #wdt-panel .wdt-info b { color: #d1d5db; font-weight: 600; }
-      #wdt-panel section { padding: 12px 16px; border-bottom: 1px dotted rgba(107, 114, 128, 0.5); }
-      #wdt-panel section:last-child { border-bottom: 0; }
-      #wdt-panel .wdt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-      #wdt-panel .wdt-title { font-weight: 600; color: #e5e7eb; }
-      #wdt-panel .wdt-desc { margin-top: 3px; color: #9ca3af; line-height: 1.4; }
-      #wdt-panel input[type="checkbox"] { width: 16px; height: 16px; accent-color: #60a5fa; cursor: pointer; flex: none; }
-      #wdt-panel .wdt-radios { display: flex; gap: 16px; margin-top: 8px; }
-      #wdt-panel .wdt-radios label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-      #wdt-panel .wdt-radios input { accent-color: #60a5fa; cursor: pointer; }
-      #wdt-panel .wdt-radios.wdt-off { opacity: 0.4; pointer-events: none; }
-    `);
-
-    // ---- toolbar button ----
     function setBusy(busy) {
       const btn = document.getElementById(BTN_ID);
       if (!btn) return;
@@ -867,77 +852,92 @@
       return null;
     }
 
-    // Runs on every DOM change: adds the button, or moves it when the user switches
-    // between the top menu and the right bar
+    function redraw() {
+      tooltip.hide();
+      if (!tree.isRunning()) tree.redraw(setBusy);
+    }
+
+    // Runs on every DOM change: adds the button, moves it when the user switches between
+    // the top menu and the right bar, and removes it while Tree layout is off
     function ensureButton() {
+      let btn = document.getElementById(BTN_ID);
+      if (!settings.treeLayout) {
+        if (btn) btn.remove();
+        return;
+      }
       const slot = findSlot();
       if (!slot) return;
-      let btn = document.getElementById(BTN_ID);
       if (btn && btn.dataset.mode === slot.mode && btn.parentNode === slot.parent) return;
       if (slot.before === btn) slot.before = btn.nextSibling;
       if (!btn) {
         btn = document.createElement('button');
         btn.id = BTN_ID;
         btn.type = 'button';
-        btn.title = 'Wanderer Tweaks';
+        btn.setAttribute('aria-label', 'Redraw map');
         btn.innerHTML = '<i></i>';
-        btn.addEventListener('click', () => toggleMenu(btn));
+        btn.addEventListener('click', redraw);
       }
-      closeMenu();
       btn.dataset.mode = slot.mode;
       btn.className = MODES[slot.mode].btnClass;
       slot.parent.insertBefore(btn, slot.before);
       setBusy(tree.isRunning());
     }
 
-    // ---- menu ----
-    function closeMenu() {
-      const m = document.getElementById('wdt-menu');
-      if (m) m.remove();
-      document.removeEventListener('mousedown', outsideClick, true);
-    }
+    tooltip.register(`#${BTN_ID}`, (btn) => {
+      if (btn.disabled) return null;
+      const variant = (tree.LAYOUTS[settings.treeVariant] || tree.LAYOUTS.normal).name;
+      return { content: tooltip.text(`Redraw map (${variant})`), side: btn.dataset.mode === 'right' ? 'left' : 'bottom' };
+    });
 
-    function outsideClick(e) {
-      if (!e.target.closest(`#wdt-menu, #${BTN_ID}`)) closeMenu();
-    }
+    return { ensureButton };
+  })();
 
-    function menuItem(icon, label, sub, onClick) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.innerHTML = `<i class="${icon}"></i><span></span>${sub ? '<span class="wdt-sub"></span>' : ''}`;
-      b.children[1].textContent = label;
-      if (sub) b.children[2].textContent = sub;
-      b.addEventListener('click', () => { closeMenu(); onClick(); });
-      return b;
-    }
+  // =====================================================================
+  //  Settings: a "Wanderer Tweaks" tab in Wanderer's "Map user settings" dialog
+  // =====================================================================
+  const settingsTab = (() => {
+    const TAB_ID = 'wdt-tab';
+    const PANEL_ID = 'wdt-panel';
+    const HOMEPAGE = 'https://github.com/fubbleskag/wanderer-tweaks';
+    // The dialog is React-owned. We only add our own <li> and panel; which tab is open is
+    // kept on our <li> alone (p-tabview-selected), and CSS :has() hides Wanderer's panel
+    // and un-highlights its selected tab while ours is open.
+    const OPEN = `.vertical-tabs-container:has(#${TAB_ID}.p-tabview-selected)`;
+    const THEIR_TAB = `${OPEN} .p-tabview-nav li.p-tabview-selected:not(#${TAB_ID})`;
+    addStyle(`
+      #${PANEL_ID} { display: none; overflow: auto; max-height: 100%; }
+      ${OPEN} #${PANEL_ID} { display: block; }
+      ${OPEN} .p-tabview-panels > :not(#${PANEL_ID}) { display: none !important; }
+      ${THEIR_TAB} { background-color: var(--surface-card); border-right-color: var(--surface-hover); }
+      ${THEIR_TAB}:hover { background-color: var(--surface-hover); border-right-color: var(--surface-100); }
+      ${THEIR_TAB}.color-warn { background-color: rgba(202, 138, 4, 0.05); border-right-color: rgba(202, 138, 4, 0.2); }
+      ${THEIR_TAB} .p-tabview-nav-link { color: var(--gray-400); font-weight: 400; }
 
-    function toggleMenu(btn) {
-      if (document.getElementById('wdt-menu')) return closeMenu();
-      if (tree.isRunning()) return;
-      const menu = document.createElement('div');
-      menu.id = 'wdt-menu';
-      const r = btn.getBoundingClientRect();
-      if (btn.dataset.mode === 'right') {
-        // Open to the left of the button: downwards from its top edge in the upper half
-        // of the screen, upwards from its bottom edge in the lower half
-        menu.style.right = `${window.innerWidth - r.left + 4}px`;
-        if (r.top < window.innerHeight / 2) menu.style.top = `${r.top}px`;
-        else menu.style.bottom = `${window.innerHeight - r.bottom}px`;
-      } else {
-        // Open below the button, right edges aligned
-        menu.style.top = `${r.bottom + 4}px`;
-        menu.style.right = `${window.innerWidth - r.right}px`;
+      #${PANEL_ID} .wdt-set-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
+      #${PANEL_ID} .wdt-set-desc { margin-top: 2px; padding-right: 28px; color: var(--gray-400); font-size: 11px; line-height: 1.35; }
+      #${PANEL_ID} .wdt-set-radios { display: flex; gap: 14px; margin-top: 4px; color: var(--gray-200); font-size: 12px; }
+      #${PANEL_ID} .wdt-set-radios label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+      #${PANEL_ID} .wdt-set-radios input { accent-color: var(--primary-color); cursor: pointer; margin: 0; }
+      #${PANEL_ID} .wdt-set-radios.wdt-off { opacity: 0.4; pointer-events: none; }
+      #${PANEL_ID} .wdt-set-foot {
+        margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--surface-border);
+        color: var(--gray-400); font-size: 11px;
       }
-      if (settings.treeLayout) {
-        const variant = (tree.LAYOUTS[settings.treeVariant] || tree.LAYOUTS.normal).name;
-        menu.appendChild(menuItem('pi pi-sitemap', 'Redraw map', variant, () => tree.redraw(setBusy)));
-      }
-      menu.appendChild(menuItem('pi pi-cog', 'Settings', '', openSettings));
-      document.body.appendChild(menu);
-      document.addEventListener('mousedown', outsideClick, true);
-    }
+      #${PANEL_ID} .wdt-set-foot a { color: var(--primary-color); }
 
-    // ---- settings panel ----
+      /* PrimeReact checkbox markup, sized like Wanderer's (WdCheckbox size "m") */
+      .wdt-cb { position: relative; display: inline-flex; width: 16px; height: 16px; }
+      .wdt-cb .p-checkbox-input {
+        appearance: none; position: absolute; inset: 0; width: 100%; height: 100%;
+        margin: 0; padding: 0; opacity: 0; z-index: 1; cursor: pointer;
+      }
+      .wdt-cb .p-checkbox-box { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+      .wdt-cb .p-checkbox-icon { width: 10px; height: 10px; }
+    `);
+    const CHECK_SVG =
+      '<svg class="p-icon p-checkbox-icon" viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
+      '<path d="M2.5 7.5l3 3 6-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
     const FEATURES = [
       {
         key: 'sigSort',
@@ -947,7 +947,7 @@
       {
         key: 'unsplashed',
         title: 'Unsplashed holes as text',
-        desc: 'Shows scanned-but-unjumped wormholes under each system as labelled boxes (C4, H, N …) instead of coloured pills.',
+        desc: 'Shows scanned-but-unjumped wormholes under each system as labelled boxes (C4, H, N …) instead of coloured pills, with mass and time dots and a tooltip.',
       },
       {
         key: 'selectHome',
@@ -957,20 +957,10 @@
       {
         key: 'treeLayout',
         title: 'Tree layout',
-        desc: 'Adds "Redraw map" to this menu: arranges the chain as a left-to-right tree from Home, siblings ordered by temp name, null-sec exits on the left.',
+        desc: 'Adds a Redraw map button (tree icon) to the toolbar: arranges the chain as a left-to-right tree from Home, siblings ordered by temp name, null-sec exits on the left.',
         extra: 'variant',
       },
     ];
-
-    function closeSettings() {
-      const o = document.getElementById('wdt-overlay');
-      if (o) o.remove();
-      document.removeEventListener('keydown', escClose, true);
-    }
-
-    function escClose(e) {
-      if (e.key === 'Escape') { e.stopPropagation(); closeSettings(); }
-    }
 
     function el(tag, props, children) {
       const n = document.createElement(tag);
@@ -979,34 +969,46 @@
       return n;
     }
 
-    function openSettings() {
-      closeSettings();
-      const overlay = el('div', { id: 'wdt-overlay' });
-      overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeSettings(); });
+    // A checkbox using PrimeReact's markup, so Wanderer's theme styles it
+    function checkbox(checked, onChange) {
+      const input = el('input', { type: 'checkbox', className: 'p-checkbox-input', checked });
+      const box = el('div', { className: 'p-checkbox-box' });
+      const root = el('div', { className: 'p-checkbox p-component wdt-cb' }, [input, box]);
+      const paint = () => {
+        root.classList.toggle('p-highlight', input.checked);
+        box.classList.toggle('p-highlight', input.checked);
+        box.innerHTML = input.checked ? CHECK_SVG : '';
+      };
+      input.addEventListener('change', () => { paint(); onChange(input.checked); });
+      paint();
+      return el('div', { className: 'flex items-center' }, [root]);
+    }
 
-      const panel = el('div', { id: 'wdt-panel' });
-      const close = el('button', { type: 'button', title: 'Close', textContent: '✕' });
-      close.addEventListener('click', closeSettings);
-      panel.appendChild(el('header', {}, [el('span', { textContent: 'Wanderer Tweaks' }), close]));
+    // A row laid out like Wanderer's own settings (its PrettySwitchbox)
+    function switchRow(label, checked, onChange) {
+      return el('label', { className: 'grid grid-cols-[auto_1fr_auto] items-center' }, [
+        el('span', { className: 'text-[var(--gray-200)] text-[13px] select-none', textContent: label }),
+        el('div', { className: 'border-b-2 border-dotted border-[#3f3f3f] h-px mx-3' }),
+        checkbox(checked, onChange),
+      ]);
+    }
 
-      const info = el('div', { className: 'wdt-info' });
-      info.innerHTML =
-        `<b>Version ${VERSION}</b><br>` +
-        'Small quality-of-life additions for the Wanderer map. Each feature can be switched ' +
-        'on or off below; changes apply straight away and are saved by your userscript ' +
-        'manager, so they carry across page loads.';
-      panel.appendChild(info);
+    function buildPanel() {
+      const panel = el('div', { id: PANEL_ID, className: 'p-tabview-panel' });
+      panel.setAttribute('role', 'tabpanel');
+      const list = el('div', { className: 'wdt-set-list' });
 
       for (const f of FEATURES) {
-        const cb = el('input', { type: 'checkbox', checked: !!settings[f.key] });
-        const section = el('section', {}, [
-          el('label', { className: 'wdt-row' }, [el('span', { className: 'wdt-title', textContent: f.title }), cb]),
-          el('div', { className: 'wdt-desc', textContent: f.desc }),
-        ]);
-
         let radios = null;
+        const row = switchRow(f.title, !!settings[f.key], (on) => {
+          setFeature(f.key, on);
+          if (radios) radios.classList.toggle('wdt-off', !on);
+        });
+        const item = el('div', {}, [row, el('div', { className: 'wdt-set-desc', textContent: f.desc })]);
+
         if (f.extra === 'variant') {
-          radios = el('div', { className: 'wdt-radios' });
+          radios = el('div', { className: 'wdt-set-radios' });
+          radios.classList.toggle('wdt-off', !settings[f.key]);
           for (const [key, layout] of Object.entries(tree.LAYOUTS)) {
             const r = el('input', { type: 'radio', name: 'wdt-variant', value: key, checked: settings.treeVariant === key });
             r.addEventListener('change', () => {
@@ -1014,26 +1016,73 @@
               settings.treeVariant = key;
               saveSettings();
             });
-            const hint = `${layout.siblingStep} row spacing`;
-            radios.appendChild(el('label', { title: hint }, [r, layout.name]));
+            radios.appendChild(el('label', { title: `${layout.siblingStep} row spacing` }, [r, layout.name]));
           }
-          radios.classList.toggle('wdt-off', !settings[f.key]);
-          section.appendChild(radios);
+          item.appendChild(radios);
         }
-
-        cb.addEventListener('change', () => {
-          setFeature(f.key, cb.checked);
-          if (radios) radios.classList.toggle('wdt-off', !cb.checked);
-        });
-        panel.appendChild(section);
+        list.appendChild(item);
       }
 
-      overlay.appendChild(panel);
-      document.body.appendChild(overlay);
-      document.addEventListener('keydown', escClose, true);
+      const link = el('a', { href: HOMEPAGE, target: '_blank', rel: 'noopener', textContent: 'GitHub' });
+      list.appendChild(el('div', { className: 'wdt-set-foot' }, [`Wanderer Tweaks ${VERSION} · `, link]));
+      panel.appendChild(list);
+      return panel;
     }
 
-    return { ensureButton, closeMenu };
+    function setOpen(tabView, open) {
+      const li = tabView.querySelector(`#${TAB_ID}`);
+      if (!li) return;
+      if (open) {
+        // Rebuild so it shows the current values
+        const old = tabView.querySelector(`#${PANEL_ID}`);
+        if (old) old.replaceWith(buildPanel());
+      }
+      li.classList.toggle('p-tabview-selected', open);
+      li.classList.toggle('p-highlight', open);
+      li.firstChild.setAttribute('aria-selected', String(open));
+    }
+
+    function onNavClick(e) {
+      const li = e.target.closest('li');
+      const tabView = li && li.closest('.vertical-tabs-container');
+      if (!tabView) return;
+      if (li.id === TAB_ID) e.preventDefault();
+      setOpen(tabView, li.id === TAB_ID);
+    }
+
+    function findTabView() {
+      for (const t of document.querySelectorAll('.p-dialog .p-dialog-title')) {
+        if (text(t) !== 'Map user settings') continue;
+        const tv = t.closest('.p-dialog').querySelector('.vertical-tabs-container');
+        if (tv) return tv;
+      }
+      return null;
+    }
+
+    // Runs on every DOM change: adds the tab whenever the dialog is open
+    function ensure() {
+      const tabView = findTabView();
+      if (!tabView) return;
+      const nav = tabView.querySelector('ul.p-tabview-nav');
+      const panels = tabView.querySelector('.p-tabview-panels');
+      if (!nav || !panels) return;
+      if (!nav.querySelector(`#${TAB_ID}`)) {
+        const link = el('a', { className: 'p-tabview-nav-link', href: '#' }, [
+          el('span', { className: 'p-tabview-title', textContent: 'Wanderer Tweaks' }),
+        ]);
+        link.setAttribute('role', 'tab');
+        link.setAttribute('aria-selected', 'false');
+        const li = el('li', { id: TAB_ID, className: 'p-unselectable-text' }, [link]);
+        li.setAttribute('role', 'presentation');
+        // Just above Server Settings (the first yellow tab), else at the end
+        const before = nav.querySelector(':scope > li.color-warn') || nav.querySelector(':scope > .p-tabview-ink-bar');
+        nav.insertBefore(li, before);
+        nav.addEventListener('click', onNavClick, true);
+      }
+      if (!panels.querySelector(`:scope > #${PANEL_ID}`)) panels.appendChild(buildPanel());
+    }
+
+    return { ensure };
   })();
 
   // =====================================================================
@@ -1057,6 +1106,7 @@
     requestAnimationFrame(() => {
       scheduled = false;
       ui.ensureButton();
+      settingsTab.ensure();
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
     });

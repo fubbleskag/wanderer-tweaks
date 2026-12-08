@@ -13,11 +13,13 @@ There is no build step, no dependencies and no tests. The script is installed st
 | `selectHome` | Select Home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
 | `treeLayout` | Tree layout | **Redraw map** lays the chain out left-to-right from Home. Siblings are ordered by temp name, and null-sec neighbours of Home go on its left. Two variants: Normal (row spacing 75) and Compact (60). |
 
-The UI is a toolbar button with the `pi-sitemap` icon (a tree diagram; it was a wrench before). Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
-- **Right bar** (the default; a vertical bar docked right): just below the search button, in the top group. Wanderer only shows that group to users with the track-character permission; without it, the button goes at the top of the bottom group, above the "Map user settings" cog. The menu opens to the left of the button: downwards in the top half of the screen, upwards in the bottom half.
-- **Top menu**: just left of the search button. The menu opens below.
+The UI has two parts:
 
-The button's menu has **Redraw map** (only while treeLayout is on) and **Settings**. Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
+**Redraw map button.** A toolbar button with the `pi-sitemap` icon. Clicking it runs the tree layout straight away; there's no menu. It only exists while `treeLayout` is on, and has an instant tooltip "Redraw map (Normal)". Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
+- **Right bar** (the default; a vertical bar docked right): just below the search button, in the top group. Wanderer only shows that group to users with the track-character permission; without it, the button goes at the top of the bottom group, above the "Map user settings" cog.
+- **Top menu**: just left of the search button.
+
+**Settings tab.** A "Wanderer Tweaks" tab in Wanderer's "Map user settings" dialog, inserted above Server Settings. It has a switch per feature, Normal or Compact spacing for the tree, and the version with a GitHub link. Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
 
 `@match` lists only the public instance, `wanderer.ltd`, which is also used for testing. Self-hosted instances, including the corp's, are deliberately **not** in `@match`, so private domains stay out of this public repo. Users of those instances add a user match in their userscript manager instead (see the README). Don't add private domains to the script or the docs.
 
@@ -46,6 +48,8 @@ The button's menu has **Redraw map** (only while treeLayout is on) and **Setting
 | Temp name in a signature row | `span[class~="text-[12px]"]` inside the Info cell |
 | Right bar (default layout) | No usable class: `RightBarRoot` is an empty SCSS rule, so it never reaches the page. Anchor on `.pi-window-minimize` ("Switch to menu", only used in `RightBar.tsx`). Its nearest ancestor containing `.pi-search` is the bar. In the bar, the search button's outermost wrapper sits in the column that also holds `.pi-hashtag`; the button goes after it. Fallback: the nearest ancestor of the minimize icon containing `.pi-cog` is the bottom group. |
 | Top menu anchor | `nav .pi-search` → its `button` |
+| Settings dialog | `.p-dialog` whose `.p-dialog-title` is "Map user settings" (Wanderer's `MapSettings.tsx`) |
+| Its tabs / panels | `.vertical-tabs-container ul.p-tabview-nav > li` (yellow tabs have `color-warn`) / `.p-tabview-panels` (PrimeReact renders only the active panel) |
 
 ### React internals (tree layout)
 
@@ -76,6 +80,9 @@ The button's menu has **Redraw map** (only while treeLayout is on) and **Setting
   - If the first move doesn't stick, it stops and alerts. Locked and unconnected systems are skipped.
   - Re-selects Home afterwards.
   - No confirmation and no undo; both were removed on purpose.
+
+- **Settings tab:** adds our own `<li id="wdt-tab">` and `<div id="wdt-panel">` to the dialog's TabView, and never edits Wanderer's tab elements. Which tab is open is stored only on our `<li>` (`p-tabview-selected`). CSS `:has()` on `.vertical-tabs-container` then hides Wanderer's panel and un-highlights its selected tab. A capture click listener on the nav opens ours, and closes it when any other tab is clicked. React would overwrite classes we put on its own elements when it re-renders. The panel is rebuilt each time the tab opens, so it shows current values. Its rows copy Wanderer's `PrettySwitchbox` markup (Tailwind classes that exist in Wanderer's CSS) and PrimeReact checkbox markup, so the theme styles them. Re-added on every DOM change while the dialog is open.
+- **Tooltip (shared):** one `#wdt-tip` element with a registry of `[selector, build]` pairs, used by the unsplashed boxes and the Redraw button. It can sit above, below or to the left of its target.
 
 ## Pitfalls (learned the hard way)
 
@@ -121,8 +128,8 @@ Notes:
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.
 - **Home:** after a reload, Home is selected.
 - **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left, siblings are in temp-name order, and Home is re-selected.
-- **Button:** the button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves and its menu opens on-screen.
-- **Settings:** toggles apply immediately and survive a reload.
+- **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly, and it disappears while Tree layout is off.
+- **Settings:** open Map user settings, then the Wanderer Tweaks tab. Check Wanderer's previously selected tab is no longer highlighted, and clicking another tab switches back. Toggles apply immediately and survive a reload.
 - **Console:** no uncaught errors. Messages are prefixed `[Wanderer Tweaks]`.
 
 ## Open items
