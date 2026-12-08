@@ -84,7 +84,7 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 
 ## Userscript manager notes
 
-- Recommend **Tampermonkey** to users. Violentmonkey stable is MV2, which current Chrome no longer runs. The author uses Violentmonkey.
+- Recommend **Tampermonkey** to users; tested and working in it (2026-12). Violentmonkey stable is MV2, which current Chrome no longer runs. The author uses Violentmonkey.
 - Chrome needs **Allow User Scripts** turned on in the extension's details page.
 - In Safari's "Userscripts" app, GM APIs aren't available in page mode, so settings fall back to per-site `localStorage`.
 
@@ -99,7 +99,6 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 
 ## Open items
 
-- [ ] Test in Tampermonkey on Chrome: button, settings, Redraw (an alert about internals means page injection failed), settings persistence, Home on load.
 - [ ] Confirm the temp-name field: log `nodeObject(id).data` once.
 - [ ] Find out what the unsplashed marker colours (`#d8b4fe`, `#a153ac`) and the `#833ca4` fill mean, and label them properly.
 - [ ] The settings panel text says settings are "saved with the script in Violentmonkey". Make it manager-neutral.
