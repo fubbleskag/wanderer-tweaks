@@ -34,7 +34,6 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 | Home system | node containing `[class*="_eve-system-status-home_"]` |
 | Draggable (not locked) | node has class `nopan` |
 | Node name (temp name, or system name if none) | `[class*="_classSystemName_"]` |
-| Line under the name | `[class*="_BottomRow_"] > div` |
 | Class / security | `[class*="_classTitle_"]`: `C4`, `T`, or a number like `-0.1` |
 | Edges | `.react-flow__edge` with `aria-label="Edge from A to B"` (fallback: `data-testid="rf__edge-A_B"`) |
 | Unsplashed pills | `[class*="_Unsplashed_"] > svg > g > rect` (rect 1 = type colour, optional rect 2 = marker). `[class*="_Unsplashed--right"]` is right-aligned. |
@@ -81,6 +80,22 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 5. A node card is about 130 × 34 map units. Unsplashed labels hang about 14–16 units below it. A vertical tree layout was tried and dropped.
 6. When deleting code, check for dangling references. Removing `fire()` once broke `clickNode()`.
 
+## Development workflow
+
+Test changes in the browser straight from the local file, without committing or pushing:
+
+1. In Violentmonkey (the author uses it in Firefox), disable any copy installed from GitHub.
+2. Open `file:///mnt/files/Documents/Projects/eve/wanderer-tweaks/wanderer-tweaks.user.js` in Firefox. On the install page, tick **Track local file before this window is closed**, then click **Install**.
+3. Keep that tab open. Violentmonkey re-installs the script whenever the file changes. Reload the Wanderer tab to run the new version.
+4. Test on a **test map on wanderer.ltd**, using the testing checklist below.
+
+Notes:
+- Turn off **Allow update** on the tracked copy, so an automatic update from `@updateURL` doesn't replace it with the pushed version.
+- Settings are stored per script install, so they may reset when the script is re-installed.
+- Chromium on this machine is a snap and can't read `/mnt`. For it, serve the folder (`python3 -m http.server`) and install from `http://localhost:8000/wanderer-tweaks.user.js`. That needs a re-install after each change.
+- Logic that doesn't need the live map can be checked without a browser: run the script in jsdom against Wanderer-style markup, with fake `__reactFiber$` objects where React data is needed. This was used for the unsplashed labels and tooltip.
+- Wanderer's source code is public (`wanderer-industries/wanderer` on GitHub; the map UI is under `assets/js/hooks/Mapper/`). Check it to see what the page renders before guessing from the DOM.
+
 ## Releasing
 
 - **Pre-release:** nobody has installed the script yet. Keep `@version` at **1.0** and don't bump it until the script is shared with the corp. After that, follow the rules below.
@@ -105,5 +120,5 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 
 ## Open items
 
-- [ ] The settings panel text says settings are "saved with the script in Violentmonkey". Make it manager-neutral.
+- [ ] Unsplashed boxes sit in one row, but Wanderer wraps its pills after 4 (`COLS = 4`). Check a system with many unsplashed holes; if the row runs into neighbours, add `flex-wrap` with a 4-box width.
 - [ ] Optional: a CHANGELOG, and a GitHub Action that checks `@version` was bumped.
