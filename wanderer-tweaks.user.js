@@ -25,7 +25,7 @@
   const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0';
 
   // =====================================================================
-  //  Settings (saved with the script in Violentmonkey)
+  //  Settings (saved in the userscript manager's storage, else localStorage)
   // =====================================================================
   const DEFAULTS = {
     sigSort: true,
@@ -547,12 +547,6 @@
     // React Flow only puts "nopan" on nodes it lets you drag; locked systems lack it
     const isDraggable = (el) => el.classList.contains('nopan');
 
-    function nodeNames(el) {
-      const big = el.querySelector('[class*="_classSystemName_"]');
-      const row = el.querySelector('[class*="_BottomRow_"] > div');
-      return [lc(big && big.textContent), lc(row && row.textContent)].filter(Boolean);
-    }
-
     // 'null' / 'low' / 'high' for k-space (from the security number), else the class label (c4, t …)
     function nodeClass(el) {
       const t = lc((el.querySelector('[class*="_classTitle_"]') || {}).textContent);
@@ -940,8 +934,8 @@
       info.innerHTML =
         `<b>Version ${VERSION}</b><br>` +
         'Small quality-of-life additions for the Wanderer map. Each feature can be switched ' +
-        'on or off below; changes apply straight away and are saved with the script in ' +
-        'Violentmonkey, so they carry across page loads and Wanderer sites.';
+        'on or off below; changes apply straight away and are saved by your userscript ' +
+        'manager, so they carry across page loads.';
       panel.appendChild(info);
 
       for (const f of FEATURES) {
