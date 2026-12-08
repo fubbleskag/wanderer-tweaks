@@ -1,1 +1,106 @@
-# wanderer-tweaks
+# Wanderer Tweaks
+
+A userscript that adds a few quality-of-life features to the [Wanderer](https://wanderer.ltd) wormhole mapper for EVE Online.
+
+## Features
+
+Each feature can be switched on or off in the script's settings. They're all on by default.
+
+- **Sort signatures by temp name.** When you sort the Signatures window by the **Info** column, rows are ordered by temp name in natural order (1, 2, 11 …). Unnamed wormholes come next, then other sites.
+- **Unsplashed holes as text.** The coloured pills under each system on the map become small labelled boxes, such as `C4`, `H` (high-sec), `L` (low-sec), `N` (null-sec) or `?` (class not known yet).
+- **Select Home on load.** When a map opens, the system with the **Home** status is selected automatically.
+- **Tree layout.** Adds a **Redraw map** command that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered by temp name, and null-sec exits go on Home's left. It has two spacing options: **Normal** and **Compact**.
+
+## Installing
+
+### 1. Install a userscript manager
+
+We recommend **[Tampermonkey](https://www.tampermonkey.net/)**. It works in Chrome, Edge, Firefox, Opera and Safari.
+
+> **Chrome and Edge:** Tampermonkey needs one extra permission before userscripts will run.
+> 1. Go to `chrome://extensions` (or `edge://extensions`).
+> 2. Click **Details** on Tampermonkey.
+> 3. Turn on **Allow User Scripts**. On older browser versions, turn on **Developer mode** at the top right instead.
+
+Violentmonkey also works, but the stable Violentmonkey release no longer runs in current versions of Chrome.
+
+### 2. Install the script
+
+Click this link: **[wanderer-tweaks.user.js](https://raw.githubusercontent.com/fubbleskag/wanderer-tweaks/main/wanderer-tweaks.user.js)**
+
+Your userscript manager will open an install page. Click **Install**.
+
+### 3. Reload Wanderer
+
+Open your Wanderer map, or reload it if it's already open. A **wrench icon** now appears in the top bar, next to the search button.
+
+If your corp or alliance runs its own Wanderer site, follow the next section first. Otherwise the wrench won't appear.
+
+## Using a self-hosted Wanderer
+
+The script only runs on `https://wanderer.ltd` to begin with. If you use a self-hosted Wanderer (any other address), add that address in your userscript manager. Your manager keeps the address when the script updates, so you only need to do this once.
+
+The steps below use `https://wanderer.example.com/*` as an example. Replace `wanderer.example.com` with your site's address, and keep the `/*` at the end so the script runs on every page of the site.
+
+### Tampermonkey
+
+1. Click the Tampermonkey icon in your browser toolbar and choose **Dashboard**.
+2. Click **Wanderer Tweaks** in the list of scripts.
+3. Open the **Settings** tab (next to **Editor**).
+4. Under **Includes/Excludes**, find **User matches** and click **Add…**.
+5. Enter `https://wanderer.example.com/*` and click **OK**.
+6. Leave **Original matches** ticked.
+7. Click **Save**.
+8. Reload your Wanderer page.
+
+### Violentmonkey
+
+1. Click the Violentmonkey icon in your browser toolbar and open the **Dashboard**.
+2. Click the **edit** icon (`</>`) on **Wanderer Tweaks**.
+3. Open the **Settings** tab.
+4. In the **@match** box, add `https://wanderer.example.com/*` on its own line.
+5. Leave **Keep original** ticked.
+6. Click **Save**, then reload your Wanderer page.
+
+### Other userscript managers
+
+The script needs a manager that can run userscripts **in the page itself**. Without that, Redraw map can't reach the map. Look in the script's settings for an option called something like "user matches", "custom includes" or "@match", and add your site's address there.
+
+If your manager has no such option, you can add a line like this to the script's header instead:
+
+```
+// @match        https://wanderer.example.com/*
+```
+
+The next update will replace the edited script and remove that line, so you'd have to add it again after each update.
+
+Greasemonkey (Firefox) isn't supported, because it can't run scripts in the page.
+
+## Using it
+
+Click the **wrench icon** in Wanderer's top bar:
+
+- **Redraw map** arranges the current map as a tree. This item only appears while Tree layout is turned on.
+  - Your map needs a system with the **Home** status.
+  - Locked systems stay where they are.
+  - Systems that aren't connected to Home aren't moved.
+  - Moves are saved like normal drags, so everyone on the map sees the new layout.
+- **Settings** turns each feature on or off and chooses Normal or Compact spacing for the tree. Changes apply immediately and are remembered.
+
+## Updates
+
+Tampermonkey checks for new versions automatically, roughly once a day. To update straight away, open the Tampermonkey dashboard and choose **Check for userscript updates**.
+
+## Troubleshooting
+
+- **No wrench icon:**
+  - Check that the script is enabled in your userscript manager.
+  - On a self-hosted Wanderer, check that you've added your site's address (see [Using a self-hosted Wanderer](#using-a-self-hosted-wanderer)).
+  - On Chrome or Edge, check that **Allow User Scripts** is turned on (see step 1).
+  - Reload the page.
+- **"Couldn't reach the map's internals" when redrawing:** the script needs to run in the page itself. Check that you're on a recent version of Tampermonkey or Violentmonkey.
+- **Anything else:** open the browser console (F12) and look for messages that start with `[Wanderer Tweaks]`. Please [open an issue](https://github.com/fubbleskag/wanderer-tweaks/issues) with what you see.
+
+## License
+
+[MIT](LICENSE)
