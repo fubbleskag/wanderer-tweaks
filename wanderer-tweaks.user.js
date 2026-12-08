@@ -420,10 +420,10 @@
       return { id, position: readPos(el) };
     }
 
-    // Temp name from Wanderer's system data; falls back to an all-digits card name
+    // Temp name from Wanderer's system data (data.temporary_name, confirmed); if the data
+    // can't be reached, falls back to an all-digits card name
     function tempNameOf(id, props) {
-      const data = nodeObject(id, props).data || {};
-      const t = data.temporary_name ?? data.temporaryName ?? (data.system && data.system.temporary_name);
+      const t = (nodeObject(id, props).data || {}).temporary_name;
       if (typeof t === 'string') return t.trim();
       const el = document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
       const name = text(el && el.querySelector('[class*="_classSystemName_"]'));

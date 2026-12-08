@@ -48,7 +48,7 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 - Get a DOM element's fiber with the key that starts with `__reactFiber$`.
 - Walking up `.return` from `.react-flow` reaches the component whose props include `onNodesChange` / `onNodeDragStop`.
 - Node data comes from `props.nodes`, or by walking up from the node's own fiber.
-- The temp name is read from `data.temporary_name`, then `temporaryName`, then `system.temporary_name`. **This field name is unconfirmed.** If it isn't found, the script uses the displayed name, but only when that is all digits.
+- The temp name is `data.temporary_name` (confirmed 2026-12). If the node data can't be reached, the script uses the displayed name, but only when that is all digits.
 - This **requires page-context injection**: `@inject-into page` (Violentmonkey) and `@sandbox raw` (Tampermonkey). Keep both.
 
 ## How the features work
@@ -99,7 +99,6 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 
 ## Open items
 
-- [ ] Confirm the temp-name field: log `nodeObject(id).data` once.
 - [ ] Find out what the unsplashed marker colours (`#d8b4fe`, `#a153ac`) and the `#833ca4` fill mean, and label them properly.
 - [ ] The settings panel text says settings are "saved with the script in Violentmonkey". Make it manager-neutral.
 - [ ] Optional: a CHANGELOG, and a GitHub Action that checks `@version` was bumped.
