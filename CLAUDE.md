@@ -13,7 +13,11 @@ There is no build step, no dependencies and no tests. The script is installed st
 | `selectHome` | Select Home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
 | `treeLayout` | Tree layout | **Redraw map** lays the chain out left-to-right from Home. Siblings are ordered by temp name, and null-sec neighbours of Home go on its left. Two variants: Normal (row spacing 75) and Compact (60). |
 
-The UI is a wrench button inserted before the toolbar's search button. Its menu has **Redraw map** (only while treeLayout is on) and **Settings**. Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
+The UI is a toolbar button with the `pi-sitemap` icon (a tree diagram; it was a wrench before). Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
+- **Right bar** (the default; a vertical bar docked right): just below the search button, in the top group. Wanderer only shows that group to users with the track-character permission; without it, the button goes at the top of the bottom group, above the "Map user settings" cog. The menu opens to the left of the button: downwards in the top half of the screen, upwards in the bottom half.
+- **Top menu**: just left of the search button. The menu opens below.
+
+The button's menu has **Redraw map** (only while treeLayout is on) and **Settings**. Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
 
 `@match` lists only the public instance, `wanderer.ltd`, which is also used for testing. Self-hosted instances, including the corp's, are deliberately **not** in `@match`, so private domains stay out of this public repo. Users of those instances add a user match in their userscript manager instead (see the README). Don't add private domains to the script or the docs.
 
@@ -40,7 +44,8 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 | Signatures table | `[data-window-id="system_signatures_window"] table.p-datatable-table` |
 | Sort state | `th[aria-sort]`; column title in `.p-column-title` |
 | Temp name in a signature row | `span[class~="text-[12px]"]` inside the Info cell |
-| Toolbar anchor | `nav .pi-search` → its `button` |
+| Right bar (default layout) | No usable class: `RightBarRoot` is an empty SCSS rule, so it never reaches the page. Anchor on `.pi-window-minimize` ("Switch to menu", only used in `RightBar.tsx`). Its nearest ancestor containing `.pi-search` is the bar. In the bar, the search button's outermost wrapper sits in the column that also holds `.pi-hashtag`; the button goes after it. Fallback: the nearest ancestor of the minimize icon containing `.pi-cog` is the bottom group. |
+| Top menu anchor | `nav .pi-search` → its `button` |
 
 ### React internals (tree layout)
 
@@ -76,7 +81,7 @@ The UI is a wrench button inserted before the toolbar's search button. Its menu 
 
 1. **Don't reorder or replace React-owned DOM.** Add sibling elements, or use CSS (`order`, `display:none`).
 2. **Synthetic mouse drags don't work for moving nodes.** React Flow auto-pans near the edge of the view, which scrambled a test map. Call the React Flow handlers directly instead.
-3. Match hashed class names by prefix.
+3. Match hashed class names by prefix. Check the class exists in the page, not just in Wanderer's source: CSS-module classes whose rule is empty are dropped from the build, e.g. `RightBarRoot`.
 4. **Don't let the observer see our own changes.** The shared MutationObserver only watches `childList`, `characterData` and the attributes `aria-sort` and `fill`. Our `style`/`class`/`data-*` changes don't retrigger it. Work is throttled to one pass per animation frame (`schedule()`).
 5. A node card is about 130 × 34 map units. Unsplashed labels hang about 14–16 units below it. A vertical tree layout was tried and dropped.
 6. When deleting code, check for dangling references. Removing `fire()` once broke `clickNode()`.
@@ -116,6 +121,7 @@ Notes:
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.
 - **Home:** after a reload, Home is selected.
 - **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left, siblings are in temp-name order, and Home is re-selected.
+- **Button:** the button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves and its menu opens on-screen.
 - **Settings:** toggles apply immediately and survive a reload.
 - **Console:** no uncaught errors. Messages are prefixed `[Wanderer Tweaks]`.
 

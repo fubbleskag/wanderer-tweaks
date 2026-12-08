@@ -767,7 +767,12 @@
   // =====================================================================
   const ui = (() => {
     const BTN_ID = 'wdt-btn';
-    const ICON = 'pi pi-wrench text-lg';
+    const BTN_CLASS = 'btn bg-transparent text-gray-400 hover:text-white border-transparent hover:bg-transparent';
+    // Wanderer shows either a top menu bar or (the default) a vertical bar docked on the right
+    const MODES = {
+      top:   { btnClass: `${BTN_CLASS} px-2`, icon: 'pi pi-sitemap text-lg', spin: 'pi pi-spin pi-spinner text-lg' },
+      right: { btnClass: `${BTN_CLASS} py-2 h-auto min-h-auto`, icon: 'pi pi-sitemap', spin: 'pi pi-spin pi-spinner' },
+    };
 
     addStyle(`
       #wdt-menu {
@@ -825,24 +830,64 @@
     function setBusy(busy) {
       const btn = document.getElementById(BTN_ID);
       if (!btn) return;
+      const mode = MODES[btn.dataset.mode] || MODES.top;
       btn.disabled = busy;
-      btn.querySelector('i').className = busy ? 'pi pi-spin pi-spinner text-lg' : ICON;
+      btn.querySelector('i').className = busy ? mode.spin : mode.icon;
     }
 
-    function ensureButton() {
-      if (document.getElementById(BTN_ID)) return;
+    const visible = (el) => !!el && el.getClientRects().length > 0;
+
+    // Where the button belongs right now: { mode, parent, before }
+    function findSlot() {
+      // Right bar. It has no usable class, so find it from its "Switch to menu" icon, which
+      // only the right bar uses.
+      const ancestorWith = (el, sel) => {
+        while (el && el !== document.body && !el.querySelector(sel)) el = el.parentElement;
+        return el && el !== document.body ? el : null;
+      };
+      const minimize = document.querySelector('.pi-window-minimize');
+      const bar = minimize && ancestorWith(minimize, '.pi-search');
+      if (bar && visible(bar)) {
+        // Preferred: in the top group, just below the search button. Wanderer only shows
+        // that group to users who can track characters.
+        // The search button's outermost wrapper inside the column of buttons
+        let item = bar.querySelector('.pi-search').closest('button');
+        while (item && item.parentElement && !item.parentElement.querySelector('.pi-hashtag')) item = item.parentElement;
+        if (item && item.parentElement && bar.contains(item.parentElement)) {
+          return { mode: 'right', parent: item.parentElement, before: item.nextSibling };
+        }
+      }
+      // Fallback: top of the bottom group, just above "Map user settings" (the cog)
+      const group = minimize && ancestorWith(minimize, '.pi-cog');
+      if (group && visible(group)) return { mode: 'right', parent: group, before: group.firstChild };
+      // Top menu: just left of the search button
       const search = document.querySelector('nav .pi-search');
-      const anchor = search && search.closest('button');
-      if (!anchor) return;
-      const btn = document.createElement('button');
-      btn.id = BTN_ID;
-      btn.type = 'button';
-      btn.title = 'Wanderer Tweaks';
-      btn.className = 'btn bg-transparent text-gray-400 hover:text-white border-transparent hover:bg-transparent px-2';
-      btn.innerHTML = `<i class="${ICON}"></i>`;
-      btn.addEventListener('click', () => toggleMenu(btn));
-      anchor.parentNode.insertBefore(btn, anchor);
-      if (tree.isRunning()) setBusy(true);
+      const sb = search && search.closest('button');
+      if (visible(sb)) return { mode: 'top', parent: sb.parentNode, before: sb };
+      return null;
+    }
+
+    // Runs on every DOM change: adds the button, or moves it when the user switches
+    // between the top menu and the right bar
+    function ensureButton() {
+      const slot = findSlot();
+      if (!slot) return;
+      let btn = document.getElementById(BTN_ID);
+      if (btn && btn.dataset.mode === slot.mode && btn.parentNode === slot.parent) return;
+      if (slot.before === btn) slot.before = btn.nextSibling;
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.id = BTN_ID;
+        btn.type = 'button';
+        btn.title = 'Wanderer Tweaks';
+        btn.innerHTML = '<i></i>';
+        btn.addEventListener('click', () => toggleMenu(btn));
+      }
+      closeMenu();
+      btn.dataset.mode = slot.mode;
+      btn.className = MODES[slot.mode].btnClass;
+      slot.parent.insertBefore(btn, slot.before);
+      setBusy(tree.isRunning());
     }
 
     // ---- menu ----
@@ -872,8 +917,17 @@
       const menu = document.createElement('div');
       menu.id = 'wdt-menu';
       const r = btn.getBoundingClientRect();
-      menu.style.top = `${r.bottom + 4}px`;
-      menu.style.right = `${window.innerWidth - r.right}px`;
+      if (btn.dataset.mode === 'right') {
+        // Open to the left of the button: downwards from its top edge in the upper half
+        // of the screen, upwards from its bottom edge in the lower half
+        menu.style.right = `${window.innerWidth - r.left + 4}px`;
+        if (r.top < window.innerHeight / 2) menu.style.top = `${r.top}px`;
+        else menu.style.bottom = `${window.innerHeight - r.bottom}px`;
+      } else {
+        // Open below the button, right edges aligned
+        menu.style.top = `${r.bottom + 4}px`;
+        menu.style.right = `${window.innerWidth - r.right}px`;
+      }
       if (settings.treeLayout) {
         const variant = (tree.LAYOUTS[settings.treeVariant] || tree.LAYOUTS.normal).name;
         menu.appendChild(menuItem('pi pi-sitemap', 'Redraw map', variant, () => tree.redraw(setBusy)));
