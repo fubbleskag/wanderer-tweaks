@@ -7,7 +7,7 @@ A userscript that adds a few quality-of-life features to the [Wanderer](https://
 Each feature can be switched on or off in the script's settings. They're all on by default.
 
 - **Sort signatures by temp name.** When you sort the Signatures window by the **Info** column, rows are ordered by temp name in natural order (1, 2, 11 …). Unnamed wormholes come next, then other sites.
-- **Unsplashed holes as text.** The coloured pills under each system on the map become small labelled boxes, such as `C4`, `H` (high-sec), `L` (low-sec), `N` (null-sec) or `?` (class not known yet).
+- **Unsplashed holes as text.** The coloured pills under each system on the map become small labelled boxes, such as `C4`, `H` (high-sec), `L` (low-sec), `N` (null-sec), `T` (Thera), `D` (Drifter), `Z` (Zarzakh) or `?` (class not known yet). A dot in the top-left corner shows mass (gold: half mass, red: verge of collapse). A dot in the top-right shows time (light purple: under 4 hours left, dark purple: end of life). Hover over a box to see the signature ID, temp name, wormhole type, mass and time status, and any description.
 - **Select Home on load.** When a map opens, the system with the **Home** status is selected automatically.
 - **Tree layout.** Adds a **Redraw map** command that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered by temp name, and null-sec exits go on Home's left. It has two spacing options: **Normal** and **Compact**.
 

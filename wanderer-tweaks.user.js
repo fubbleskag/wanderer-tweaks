@@ -89,6 +89,12 @@
     fire(nodeEl, 'click', x, y, 0);
   }
 
+  // A DOM element's React fiber (only reachable when running in the page context)
+  function fiberOf(el) {
+    const key = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+    return key ? el[key] : null;
+  }
+
   const findHomeNode = () =>
     document.querySelector(`.react-flow__node:has(${HOME_INNER})`);
 
@@ -195,7 +201,34 @@
   // =====================================================================
   const unsplashed = (() => {
     const SEL = '[class*="_Unsplashed_"]';
-    const SHORT = { high: 'H', low: 'L', null: 'N', thera: 'T', pochven: 'P' };
+    // Class from the fill's CSS variable (var(--eve-wh-type-color-<class>)): [box label, tooltip name].
+    // Classes not listed (c1–c6, c13) use the upper-cased class name for both.
+    const CLASSES = {
+      high: ['H', 'High-sec'], low: ['L', 'Low-sec'], null: ['N', 'Null-sec'],
+      thera: ['T', 'Thera'], pochven: ['P', 'Pochven'], drifter: ['D', 'Drifter'], zarzakh: ['Z', 'Zarzakh'],
+    };
+    // Wanderer draws status markers as extra rects: mass on the left (x=0), time in the centre (x=4).
+    // Source: Wanderer's UnsplashedSignatureColumn.tsx
+    const MARKERS = {
+      '#a153ac': ['time', 'end of life'],
+      '#d8b4fe': ['time', 'under 4h left'],
+      '#ffd700': ['mass', 'half mass'],
+      '#af0000': ['mass', 'verge of collapse'],
+    };
+    // Status codes in a signature's custom_info (Wanderer's MassState / TimeStatus enums):
+    // [text, colour]. Colours follow Wanderer's Signatures window.
+    const MASS_STATUS = {
+      1: ['Half mass', '#fdba74'],
+      2: ['Verge of collapse', '#f87171'],
+    };
+    const TIME_STATUS = {
+      1: ['End of life (under 1h)', '#f87171'],
+      2: ['Under 4h left', '#e879f9'],
+      3: ['Under 4.5h left', '#a5b4fc'],
+      4: ['16h lifetime', '#a3a3a3'],
+      5: ['24h lifetime', '#a3a3a3'],
+      6: ['48h lifetime', '#a3a3a3'],
+    };
     const CSS = `
       ${SEL} > svg { display: none !important; }
       .wd-uns { display: flex; gap: 2px; position: relative; top: 2px; }
@@ -204,21 +237,53 @@
         position: relative; min-width: 16px; height: 12px; padding: 0 2px;
         border-radius: 2px; box-sizing: border-box;
         font-family: inherit; font-size: 9px; font-weight: 700; line-height: 12px;
-        text-align: center; color: #111;
+        text-align: center; color: #111; cursor: default;
       }
-      .wd-uns-item[data-m]::after {
-        content: ''; position: absolute; top: -2px; right: -2px;
-        width: 5px; height: 5px; border-radius: 50%;
-        background: var(--wd-m); box-shadow: 0 0 0 1px #111;
+      .wd-uns-item[data-mass]::before,
+      .wd-uns-item[data-time]::after {
+        content: ''; position: absolute; top: -2px;
+        width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 0 1px #111;
       }
+      .wd-uns-item[data-mass]::before { left: -2px; background: var(--wd-mass); }
+      .wd-uns-item[data-time]::after { right: -2px; background: var(--wd-time); }
+
+      /* Tooltip, styled like Wanderer's own unsplashed-signature tooltip */
+      #wdt-tip {
+        position: fixed; z-index: 9999; pointer-events: none;
+        transform: translate(-50%, -100%);
+        display: flex; flex-direction: column; gap: 2px;
+        padding: 4px 8px; border-radius: 6px;
+        background: var(--surface-card, #1e1e2e); border: 1px solid var(--surface-border, #333);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        color: #d4d4d4; font-size: 12px; line-height: 1.4; white-space: nowrap;
+      }
+      #wdt-tip.wdt-below { transform: translate(-50%, 0); }
+      #wdt-tip .wdt-tip-id { color: #f8fafc; font-weight: 700; }
+      #wdt-tip .wdt-tip-row { display: flex; align-items: center; gap: 6px; }
+      #wdt-tip .wdt-tip-cls { font-weight: 700; }
+      #wdt-tip .wdt-tip-dim { color: #a3a3a3; }
+      #wdt-tip i { font-size: 11px; }
+      #wdt-tip .wdt-tip-desc { color: #a3a3a3; max-width: 260px; white-space: normal; }
     `;
     let styleEl = null;
+    let tip = null;      // the tooltip element, while shown
+    let tipItem = null;  // the box it belongs to
 
-    function labelFor(fill) {
+    // [label, tooltip name]. A hard-coded fill (Wanderer's default, #833ca4) means the
+    // destination class isn't known: no type set, or a multi-destination type like K162.
+    function classFor(fill) {
       const m = /--eve-wh-type-color-([\w-]+)/.exec(fill || '');
-      if (!m) return '?'; // hard-coded colour = type not known yet
+      if (!m) return ['?', 'Class unknown'];
       const t = m[1].toLowerCase();
-      return SHORT[t] || t.toUpperCase();
+      return CLASSES[t] || [t.toUpperCase(), t.toUpperCase()];
+    }
+
+    // { kind: 'mass' | 'time', text } for a marker rect; unknown colours go by position
+    function markerFor(rect) {
+      const fill = (rect.getAttribute('fill') || '').toLowerCase();
+      if (MARKERS[fill]) return { fill, kind: MARKERS[fill][0], text: MARKERS[fill][1] };
+      const kind = rect.getAttribute('x') === '0' ? 'mass' : 'time';
+      return { fill, kind, text: `unknown ${kind} status` };
     }
 
     function render(div) {
@@ -239,29 +304,139 @@
         div.appendChild(box);
       }
       box.textContent = '';
-      for (const g of svg.querySelectorAll(':scope > g')) {
+      [...svg.querySelectorAll(':scope > g')].forEach((g, i) => {
         const rects = g.querySelectorAll('rect');
-        if (!rects.length) continue;
+        if (!rects.length) return;
         const fill = rects[0].getAttribute('fill');
-        const marker = rects[1] && rects[1].getAttribute('fill');
+        const [label, name] = classFor(fill);
         const item = document.createElement('span');
         item.className = 'wd-uns-item';
-        item.textContent = labelFor(fill);
+        item.textContent = label;
         item.style.background = fill;
-        if (marker) {
-          item.dataset.m = marker;
-          item.style.setProperty('--wd-m', marker);
+        item.dataset.i = i;          // pill i = signature i in Wanderer's component
+        item.dataset.name = name;
+        const markers = [...rects].slice(1).map(markerFor);
+        for (const mk of markers) {
+          item.dataset[mk.kind] = mk.fill;
+          item.dataset[`${mk.kind}Text`] = mk.text;
+          item.style.setProperty(`--wd-${mk.kind}`, mk.fill);
         }
         box.appendChild(item);
+      });
+      if (tipItem && !tipItem.isConnected) hideTip();
+    }
+
+    // ---- tooltip ----
+
+    // The signature behind a box, from the props of Wanderer's unsplashed component
+    function signatureOf(item) {
+      const svg = item.closest(SEL)?.querySelector(':scope > svg');
+      for (let f = fiberOf(svg); f; f = f.return) {
+        const p = f.memoizedProps;
+        if (p && Array.isArray(p.signatures) && typeof f.type !== 'string') {
+          return p.signatures[Number(item.dataset.i)] || null;
+        }
+      }
+      return null;
+    }
+
+    function parseInfo(str) {
+      try { return str ? JSON.parse(str) : {}; } catch (e) { return {}; }
+    }
+
+    function span(cls, txt, color) {
+      const s = document.createElement('span');
+      if (cls) s.className = cls;
+      s.textContent = txt;
+      if (color) s.style.color = color;
+      return s;
+    }
+
+    function statusRow(icon, txt, color) {
+      const row = document.createElement('div');
+      row.className = 'wdt-tip-row';
+      const i = document.createElement('i');
+      i.className = `pi ${icon}`;
+      i.style.color = color;
+      row.append(i, span('', txt, color));
+      return row;
+    }
+
+    function buildTip(item) {
+      const el = document.createElement('div');
+      el.id = 'wdt-tip';
+      const sig = signatureOf(item);
+      const fill = item.style.background;
+
+      if (sig && sig.eve_id) el.appendChild(span('wdt-tip-id', sig.eve_id));
+
+      // Temp name, class, wormhole type
+      const row = document.createElement('div');
+      row.className = 'wdt-tip-row';
+      if (sig && sig.temporary_name) row.appendChild(span('', sig.temporary_name));
+      row.appendChild(span('wdt-tip-cls', item.dataset.name, fill));
+      if (sig && sig.type) row.appendChild(span('wdt-tip-dim', sig.type));
+      el.appendChild(row);
+
+      // Status: from the signature's data when we have it, else from the pill's markers
+      if (sig) {
+        const info = parseInfo(sig.custom_info);
+        const mass = MASS_STATUS[info.mass_status];
+        const time = TIME_STATUS[info.time_status];
+        if (mass) el.appendChild(statusRow('pi-exclamation-triangle', ...mass));
+        if (time) el.appendChild(statusRow('pi-clock', ...time));
+        if (info.isCrit) el.appendChild(statusRow('pi-clock', 'Marked as crit', '#e879f9'));
+        if (sig.description) el.appendChild(span('wdt-tip-desc', sig.description));
+      } else {
+        const up = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+        if (item.dataset.massText) el.appendChild(statusRow('pi-exclamation-triangle', up(item.dataset.massText), item.dataset.mass));
+        if (item.dataset.timeText) el.appendChild(statusRow('pi-clock', up(item.dataset.timeText), item.dataset.time));
+      }
+      return el;
+    }
+
+    function showTip(item) {
+      if (tipItem === item) return;
+      hideTip();
+      tip = buildTip(item);
+      tipItem = item;
+      document.body.appendChild(tip);
+      const r = item.getBoundingClientRect();
+      tip.style.left = `${r.left + r.width / 2}px`;
+      tip.style.top = `${r.top - 4}px`;
+      if (tip.getBoundingClientRect().top < 0) {  // no room above: show below
+        tip.classList.add('wdt-below');
+        tip.style.top = `${r.bottom + 4}px`;
       }
     }
 
+    function hideTip() {
+      if (tip) tip.remove();
+      tip = tipItem = null;
+    }
+
+    const itemOf = (node) => (node && node.closest ? node.closest('.wd-uns-item') : null);
+    function onOver(e) {
+      const item = itemOf(e.target);
+      if (item) showTip(item);
+    }
+    function onOut(e) {
+      if (tipItem && itemOf(e.target) === tipItem && itemOf(e.relatedTarget) !== tipItem) hideTip();
+    }
+    // Panning or zooming the map moves the box away from the tooltip
+    const LISTENERS = [['mouseover', onOver], ['mouseout', onOut], ['mousedown', hideTip], ['wheel', hideTip]];
+
     return {
       tick() {
-        if (!styleEl) styleEl = addStyle(CSS);
+        if (!styleEl) {
+          styleEl = addStyle(CSS);
+          LISTENERS.forEach(([t, fn]) => document.addEventListener(t, fn, true));
+        }
         document.querySelectorAll(SEL).forEach(render);
       },
       stop() {
+        hideTip();
+        LISTENERS.forEach(([t, fn]) => document.removeEventListener(t, fn, true));
         if (styleEl) { styleEl.remove(); styleEl = null; }
         document.querySelectorAll('.wd-uns').forEach((b) => b.remove());
         document.querySelectorAll(SEL).forEach((d) => delete d.dataset.wdUnsSig);
@@ -389,11 +564,6 @@
     }
 
     // ---- React internals: the map's own handlers and node data ----
-    function fiberOf(el) {
-      const key = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-      return key ? el[key] : null;
-    }
-
     function flowProps() {
       for (let f = fiberOf(document.querySelector('.react-flow')); f; f = f.return) {
         const p = f.memoizedProps;
