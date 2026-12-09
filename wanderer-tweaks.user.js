@@ -31,7 +31,6 @@
     sigSort: true,
     unsplashed: true,
     selectHome: true,
-    treeLayout: true,
     treeVariant: 'normal', // 'normal' | 'compact'
     // Which kinds of system linked directly to Home go on its left in the tree
     treeLeftNull: true,
@@ -880,14 +879,10 @@
       if (!tree.isRunning()) tree.redraw(setBusy);
     }
 
-    // Runs on every DOM change: adds the button, moves it when the user switches between
-    // the top menu and the right bar, and removes it while Tree layout is off
+    // Runs on every DOM change: adds the button, and moves it when the user switches between
+    // the top menu and the right bar
     function ensureButton() {
       let btn = document.getElementById(BTN_ID);
-      if (!settings.treeLayout) {
-        if (btn) btn.remove();
-        return;
-      }
       const slot = findSlot();
       if (!slot) return;
       if (btn && btn.dataset.mode === slot.mode && btn.parentNode === slot.parent) return;
@@ -929,7 +924,7 @@
     const THEIR_TAB = `${OPEN} .p-tabview-nav li.p-tabview-selected:not(#${TAB_ID})`;
     addStyle(`
       /* scrollbar-gutter keeps room for the scrollbar, so it never covers the checkboxes */
-      #${PANEL_ID} { display: none; overflow: auto; max-height: 100%; scrollbar-gutter: stable; padding-right: 8px; }
+      #${PANEL_ID} { display: none; overflow: auto; max-height: 100%; scrollbar-gutter: stable; padding-right: 14px; }
       ${OPEN} #${PANEL_ID} { display: block; }
       ${OPEN} .p-tabview-panels > :not(#${PANEL_ID}) { display: none !important; }
       ${THEIR_TAB} { background-color: var(--surface-card); border-right-color: var(--surface-hover); }
@@ -937,12 +932,15 @@
       ${THEIR_TAB}.color-warn { background-color: rgba(202, 138, 4, 0.05); border-right-color: rgba(202, 138, 4, 0.2); }
       ${THEIR_TAB} .p-tabview-nav-link { color: var(--gray-400); font-weight: 400; }
 
-      #${PANEL_ID} .wdt-set-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
-      #${PANEL_ID} .wdt-set-desc { margin-top: 2px; padding-right: 28px; color: var(--gray-400); font-size: 11px; line-height: 1.35; }
-      #${PANEL_ID} .wdt-set-head a { font-size: 0.7rem; color: #78716c; text-decoration: none; }
-      #${PANEL_ID} .wdt-set-head a:hover { color: var(--primary-color); }
-      #${PANEL_ID} .wdt-set-sub { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-      #${PANEL_ID} .wdt-set-sub.wdt-off { opacity: 0.4; pointer-events: none; }
+      #${PANEL_ID} .wdt-set-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
+      #${PANEL_ID} .wdt-set-head { margin-bottom: 2px; }
+      #${PANEL_ID} .wdt-set-head:not(:first-child) { margin-top: 12px; }
+      #${PANEL_ID} .wdt-set-foot {
+        margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--surface-border);
+        color: var(--gray-400); font-size: 11px;
+      }
+      #${PANEL_ID} .wdt-set-foot a { color: var(--primary-color); }
+      #${PANEL_ID} .wdt-set-sub { display: flex; flex-direction: column; gap: 8px; }
       #${PANEL_ID} .wdt-set-sub .p-dropdown { min-width: 9rem; }
 
       /* PrimeReact checkbox markup, sized like Wanderer's (WdCheckbox size "m") */
@@ -966,33 +964,13 @@
       '<svg class="p-icon p-checkbox-icon" viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
       '<path d="M2.5 7.5l3 3 6-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-    const FEATURES = [
-      {
-        key: 'sigSort',
-        title: 'Sort signatures by temp name',
-        desc: 'When the Signatures "Info" column is sorted, rows are ordered by temp name (1, 2, 11 …). Unnamed holes and other sites follow.',
-      },
-      {
-        key: 'unsplashed',
-        title: 'Unsplashed holes as text',
-        desc: 'Shows scanned-but-unjumped wormholes under each system as labelled boxes (C4, H, N …) instead of coloured pills, with mass and time dots and a tooltip.',
-      },
-      {
-        key: 'selectHome',
-        title: 'Select Home on load',
-        desc: 'Selects the system with the Home status when a map first loads. Takes effect on the next page load.',
-      },
-      {
-        key: 'treeLayout',
-        title: 'Tree layout',
-        desc: 'Adds a Redraw map button (tree icon) to the toolbar: arranges the chain as a left-to-right tree from Home, siblings ordered by temp name, with the chosen exits on Home\'s left.',
-        extra: 'tree',
-      },
-      {
-        key: 'boldSelected',
-        title: 'Bolder selected system',
-        desc: 'Gives the selected system on the map a 2px border, so it stands out more.',
-      },
+    // Settings tab switches under "Other", in display order. (The Redraw map button is always
+    // there; its group only holds its options.)
+    const OTHER_FEATURES = [
+      { key: 'sigSort', title: 'Sort info column by temp name' },
+      { key: 'unsplashed', title: 'Show unsplashed holes as text' },
+      { key: 'selectHome', title: 'Auto-select home on load' },
+      { key: 'boldSelected', title: 'Highlight selected system' },
     ];
     const LEFT_OPTIONS = [
       ['treeLeftNull', 'Null-sec'],
@@ -1114,50 +1092,49 @@
       ]);
     }
 
+    // Section header, as in Wanderer's Notification tab ("KILLS")
+    function sectionHead(label) {
+      return el('div', { className: 'flex items-center gap-3 wdt-set-head' }, [
+        el('span', { className: 'text-[0.7rem] uppercase tracking-wider text-stone-500', textContent: label }),
+        el('div', { className: 'h-px flex-1 bg-stone-700/70' }),
+      ]);
+    }
+
     function buildPanel() {
       if (openList) openList.close();
       const panel = el('div', { id: PANEL_ID, className: 'p-tabview-panel' });
       panel.setAttribute('role', 'tabpanel');
       const list = el('div', { className: 'wdt-set-list' });
 
-      // Section header, as in Wanderer's Notification tab ("KILLS")
-      list.appendChild(el('div', { className: 'flex items-center gap-3 wdt-set-head' }, [
-        el('span', { className: 'text-[0.7rem] uppercase tracking-wider text-stone-500', textContent: `Wanderer Tweaks ${VERSION}` }),
-        el('div', { className: 'h-px flex-1 bg-stone-700/70' }),
-        el('a', { href: HOMEPAGE, target: '_blank', rel: 'noopener', textContent: 'GitHub' }),
+      // ---- Redraw map: options for the toolbar button ----
+      list.appendChild(sectionHead('Redraw map'));
+      const spacing = dropdown(
+        Object.entries(tree.LAYOUTS).map(([key, layout]) => [key, layout.name]),
+        settings.treeVariant,
+        (key) => { settings.treeVariant = key; saveSettings(); },
+      );
+      const grid = el('div', { className: 'grid grid-cols-3 gap-x-4 gap-y-2' },
+        LEFT_OPTIONS.map(([key, name]) => smallCheckbox(name, !!settings[key], (on) => {
+          settings[key] = on;
+          saveSettings();
+        })));
+      list.appendChild(el('div', { className: 'wdt-set-sub' }, [
+        controlRow('Spacing:', spacing),
+        el('div', { className: 'flex flex-col gap-2' }, [
+          el('span', { className: 'text-xs text-stone-300', textContent: 'Pin to the left:' }),
+          grid,
+        ]),
       ]));
 
-      for (const f of FEATURES) {
-        let sub = null; // options that only apply while the feature is on
-        const row = switchRow(f.title, !!settings[f.key], (on) => {
-          setFeature(f.key, on);
-          if (sub) sub.classList.toggle('wdt-off', !on);
-        });
-        const item = el('div', {}, [row, el('div', { className: 'wdt-set-desc', textContent: f.desc })]);
-
-        if (f.extra === 'tree') {
-          const spacing = dropdown(
-            Object.entries(tree.LAYOUTS).map(([key, layout]) => [key, layout.name]),
-            settings.treeVariant,
-            (key) => { settings.treeVariant = key; saveSettings(); },
-          );
-          const grid = el('div', { className: 'grid grid-cols-3 gap-x-4 gap-y-2' },
-            LEFT_OPTIONS.map(([key, name]) => smallCheckbox(name, !!settings[key], (on) => {
-              settings[key] = on;
-              saveSettings();
-            })));
-          sub = el('div', { className: 'wdt-set-sub' }, [
-            controlRow('Spacing:', spacing),
-            el('div', { className: 'flex flex-col gap-2' }, [
-              el('span', { className: 'text-xs text-stone-300', textContent: "On Home's left" }),
-              grid,
-            ]),
-          ]);
-          sub.classList.toggle('wdt-off', !settings[f.key]);
-          item.appendChild(sub);
-        }
-        list.appendChild(item);
+      // ---- Other ----
+      list.appendChild(sectionHead('Other'));
+      for (const f of OTHER_FEATURES) {
+        list.appendChild(switchRow(f.title, !!settings[f.key], (on) => setFeature(f.key, on)));
       }
+
+      // ---- Footer: version and link ----
+      const link = el('a', { href: HOMEPAGE, target: '_blank', rel: 'noopener', textContent: 'GitHub' });
+      list.appendChild(el('div', { className: 'wdt-set-foot' }, [`Wanderer Tweaks v${VERSION} by fubbleskag - `, link]));
 
       panel.appendChild(list);
       return panel;

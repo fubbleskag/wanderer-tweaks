@@ -6,21 +6,25 @@ There is no build step, no dependencies and no tests. The script is installed st
 
 ## Features
 
-| Key | Feature | Summary |
+| Key | Settings label | Summary |
 |---|---|---|
-| `sigSort` | Sort signatures by temp name | When the Signatures **Info** column is sorted, rows are ordered by temp name (natural order). Unnamed wormholes come next, then other sites. Unnamed rows stay at the bottom in both directions. |
-| `unsplashed` | Unsplashed holes as text | The coloured pills under systems become labelled boxes (`C4`, `H`, `N`, `?` …) in the same colour. |
-| `selectHome` | Select Home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
-| `treeLayout` | Tree layout | **Redraw map** lays the chain out left-to-right from Home. Siblings are ordered by temp name. Neighbours of Home whose kind is ticked go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). |
-| `boldSelected` | Bolder selected system | The selected system's card gets a 2px border instead of 1px, keeping Wanderer's colours. |
+| `sigSort` | Sort info column by temp name | When the Signatures **Info** column is sorted, rows are ordered by temp name (natural order). Unnamed wormholes come next, then other sites. Unnamed rows stay at the bottom in both directions. |
+| `unsplashed` | Show unsplashed holes as text | The coloured pills under systems become labelled boxes (`C4`, `H`, `N`, `?` …) in the same colour. |
+| `selectHome` | Auto-select home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
+| — | Redraw map (always on) | The toolbar button lays the chain out left-to-right from Home. Siblings are ordered by temp name. Neighbours of Home whose kind is ticked under "Pin to the left:" go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). There's no on/off switch: the button is always there (a saved `treeLayout` from older versions is ignored). |
+| `boldSelected` | Highlight selected system | The selected system's card gets a 2px border instead of 1px, keeping Wanderer's colours. |
 
 The UI has two parts:
 
-**Redraw map button.** A toolbar button with the `pi-sitemap` icon. Clicking it runs the tree layout straight away; there's no menu. It only exists while `treeLayout` is on, and has an instant tooltip "Redraw map (Normal)". Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
+**Redraw map button.** A toolbar button with the `pi-sitemap` icon. Clicking it runs the tree layout straight away; there's no menu. It's always shown, and has an instant tooltip "Redraw map (Normal)". Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
 - **Right bar** (the default; a vertical bar docked right): just below the search button, in the top group. Wanderer only shows that group to users with the track-character permission; without it, the button goes at the top of the bottom group, above the "Map user settings" cog.
 - **Top menu**: just left of the search button.
 
-**Settings tab.** A "Wanderer Tweaks" tab in Wanderer's "Map user settings" dialog, inserted above Server Settings. It opens with a small section header ("WANDERER TWEAKS 1.0", a rule and a GitHub link, styled like Wanderer's "KILLS" header in the Notification tab), then a switch per feature. Under Tree layout: a Spacing dropdown (Normal or Compact) and small checkboxes for which kinds of system go on Home's left. Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
+**Settings tab.** A "Wanderer Tweaks" tab in Wanderer's "Map user settings" dialog, inserted above Server Settings. It has two groups, each under a small section header styled like Wanderer's "KILLS" header in the Notification tab:
+- **Redraw map:** the button's options: a Spacing dropdown (Normal or Compact) and "Pin to the left:" small checkboxes for which kinds of system linked to Home go on its left. No on/off switch.
+- **Other:** the remaining switches (short labels, no descriptions).
+
+A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Settings are stored under `wanderer-tweaks-settings`: in GM storage, with `localStorage` as a fallback.
 
 `@match` lists only the public instance, `wanderer.ltd`, which is also used for testing. Self-hosted instances, including the corp's, are deliberately **not** in `@match`, so private domains stay out of this public repo. Users of those instances add a user match in their userscript manager instead (see the README). Don't add private domains to the script or the docs.
 
@@ -72,7 +76,7 @@ The UI has two parts:
     - Without the fiber, it falls back to the class and the marker colours.
     - It hides on mouseout, mousedown and wheel (map pan or zoom). User text is set with `textContent`, never `innerHTML`.
 - **selectHome:** waits for the Home node, then about 600 ms for the map to settle. It dispatches pointer/mouse down/up/click, falling back to focus + Enter. Re-runs when `location.pathname` changes; gives up after 30 s.
-- **treeLayout:**
+- **Redraw map (tree layout):**
   - Builds a breadth-first tree from Home.
   - Siblings: temp names first (natural order), then the rest by current y, then x.
   - Home's neighbours whose kind is ticked in the settings (`leftOfHome()`: null-sec = security ≤ 0.0, low-sec < 0.5, high-sec ≥ 0.5) are mirrored to the left, centred on Home's row.
@@ -129,8 +133,8 @@ Notes:
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.
 - **Home:** after a reload, Home is selected.
 - **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left (and high- or low-sec when ticked), siblings are in temp-name order, and Home is re-selected.
-- **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly, and it disappears while Tree layout is off.
-- **Selected system:** with Bolder selected system on, the selected card has a thicker border; turning it off restores Wanderer's 1px.
+- **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly.
+- **Selected system:** with Highlight selected system on, the selected card has a thicker border; turning it off restores Wanderer's 1px.
 - **Settings:** open Map user settings, then the Wanderer Tweaks tab. Check Wanderer's previously selected tab is no longer highlighted, and clicking another tab switches back. Toggles apply immediately and survive a reload.
 - **Console:** no uncaught errors. Messages are prefixed `[Wanderer Tweaks]`.
 
