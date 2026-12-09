@@ -67,7 +67,8 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 - Get a DOM element's fiber with the key that starts with `__reactFiber$`.
 - Walking up `.return` from `.react-flow` reaches the component whose props include `onNodesChange` / `onNodeDragStop`.
 - Node data comes from `props.nodes`, or by walking up from the node's own fiber.
-- The temp name is `data.temporary_name` (confirmed 2026-12). If the node data can't be reached, the script uses the displayed name, but only when that is all digits.
+- The temp name is `data.temporary_name` (confirmed 2026-12).
+- **Temp name convention** (the corp's, as in Tripwire): only J-space gets number names, built from the chain: systems behind "1" are 11, 12, 13 …, behind "2" are 21, 22 …. K-space is never numbered. Gaps are normal (a 12 that expired leaves 11, 13, 14). If the node data can't be reached, the script uses the displayed name, but only when that is all digits.
 - This **requires page-context injection**: `@inject-into page` (Violentmonkey) and `@sandbox raw` (Tampermonkey). Keep both.
 - Wanderer's Content-Security-Policy `connect-src` only allows its own origin (plus analytics), so the page can't `fetch()` ESI. Outside requests go through `GM_xmlhttpRequest`, which needs `@grant GM_xmlhttpRequest` and a `@connect` per site (`esi.evetech.net`, `api.eve-scout.com`). Tampermonkey asks the user once per domain.
 
@@ -131,6 +132,12 @@ Notes:
 - Chromium on this machine is a snap and can't read `/mnt`. For it, serve the folder (`python3 -m http.server`) and install from `http://localhost:8000/wanderer-tweaks.user.js`. That needs a re-install after each change.
 - **Automated tests:** `cd test && npm install && npm test`. They use Node's built-in test runner and jsdom (the only dependency, in `test/package.json`). Each test loads the script into a jsdom page built from fixtures in `test/helpers.js`, which copy Wanderer's markup: the right bar, the top menu, the settings dialog, unsplashed pills, and a small React Flow map. Fake `__reactFiber$` objects stand in for React data. They cover the unsplashed labels and tooltip, button placement, the settings tab, and the tree layout end to end. Run them after every change, and add or extend a fixture whenever you rely on more of Wanderer's markup. Check new selectors against the live page too: a fixture only proves the script matches *our* copy of the markup.
   - jsdom quirks the helper works around: no layout (elements are treated as visible with one fixed rect), no `CSS.escape` or `PointerEvent`, and its `pretendToBeVisual` animation frames throw after a page closes. The helper supplies its own animation frames and cancels the script's timers on `close()`. Always call `close()` at the end of a test.
+- **Demo map:** `demo/demo-map.json` is a map for development and demos, in the format of Wanderer's **Import map** (Map user settings > Import/Export; server side `WandererApp.Map.Operations.Transfer`, `"version": 1`). It's **maintained in Wanderer**: import it into a test map, change it there, export it and replace the file. `test/demo.test.js` checks it's consistent and that Redraw sorts it as expected; add any new system's class label to the table there.
+  - Contents: 14 real systems around a C2 Home. From Home: null-sec (E545), the C5 "1" (N062), the C3 "2" (K162) and high-sec Abagawa (6 jumps from Jita). Behind 1 and 2 are 11, 13, 14 and 21, 23, plus unnamed J-space, low- and null-sec. The connections cover under 1h, under 4h, half, verge, S, M and XL, alone and combined. Home has signatures for the Info sort; 1, 2 and Abagawa have unsplashed holes. The layout is roughly what Wanderer produces on its own, so Redraw has some tidying to show.
+  - Imported signatures can't be linked to systems, so every wormhole signature shows as a pill, Home's included.
+  - Import into an **empty test map** on wanderer.ltd: import only adds (re-importing into an old map keeps whatever it had), and can't be undone. It needs a tracked character with add-system permission.
+  - Turn on Wanderer's **Show unsplashed signatures** and **Highlight Low/High-security systems** to see everything.
+  - J-space classes can be checked by region (A-R… = C1 … F-R… = C6, G-R00031 Thera, H-R00032 C13, K-R00033 drifters). Wormhole `type` codes and their destinations are in Wanderer's `priv/repo/data/wormholes.json` (`dest`).
 - Wanderer's source code is public (`wanderer-industries/wanderer` on GitHub; the map UI is under `assets/js/hooks/Mapper/`). Check it to see what the page renders before guessing from the DOM.
 
 ## Releasing
@@ -147,6 +154,8 @@ Notes:
 - In Safari's "Userscripts" app, GM APIs aren't available in page mode, so settings fall back to per-site `localStorage`.
 
 ## Testing checklist (manual, after any change)
+
+The demo map (`demo/demo-map.json`, see Development workflow) has something for every item below.
 
 - **Signatures:** sort Info ascending and descending. Temp names should be in numeric order with unnamed at the bottom, columns aligned and no gaps between rows. Sorting another column should bring back the normal table.
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.

@@ -1,0 +1,501 @@
+{
+  "connections": [
+    {
+      "locked": false,
+      "mass_status": 1,
+      "ship_size_type": 4,
+      "source": 31002294,
+      "target": 31002412,
+      "time_status": 1,
+      "type": 0,
+      "wormhole_type": "U319"
+    },
+    {
+      "locked": false,
+      "mass_status": 2,
+      "ship_size_type": 2,
+      "source": 31001407,
+      "target": 30005196,
+      "time_status": 1,
+      "type": 0,
+      "wormhole_type": "C140"
+    },
+    {
+      "locked": false,
+      "mass_status": 1,
+      "ship_size_type": 2,
+      "source": 31002294,
+      "target": 30002813,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "N290"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 2,
+      "source": 31000714,
+      "target": 30000234,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "E545"
+    },
+    {
+      "locked": false,
+      "mass_status": 1,
+      "ship_size_type": 2,
+      "source": 31000714,
+      "target": 31000919,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "K162"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 2,
+      "source": 31000919,
+      "target": 31001378,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "K162"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 2,
+      "source": 31000714,
+      "target": 31002294,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "N062"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 1,
+      "source": 31002294,
+      "target": 31000007,
+      "time_status": 2,
+      "type": 0,
+      "wormhole_type": "H121"
+    },
+    {
+      "locked": false,
+      "mass_status": 2,
+      "ship_size_type": 2,
+      "source": 31000919,
+      "target": 30000232,
+      "time_status": 2,
+      "type": 0,
+      "wormhole_type": "K346"
+    },
+    {
+      "locked": false,
+      "mass_status": 1,
+      "ship_size_type": 1,
+      "source": 31000919,
+      "target": 31000728,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "D364"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 2,
+      "source": 31000714,
+      "target": 30000147,
+      "time_status": 2,
+      "type": 0,
+      "wormhole_type": "B274"
+    },
+    {
+      "locked": false,
+      "mass_status": 0,
+      "ship_size_type": 2,
+      "source": 31000919,
+      "target": 31001407,
+      "time_status": 1,
+      "type": 0,
+      "wormhole_type": "M609"
+    },
+    {
+      "locked": false,
+      "mass_status": 2,
+      "ship_size_type": 0,
+      "source": 31002294,
+      "target": 31002580,
+      "time_status": 5,
+      "type": 0,
+      "wormhole_type": "A009"
+    }
+  ],
+  "exported_at": "2026-12-09T22:13:29.315816Z",
+  "signatures": [
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "PQR-678",
+      "group": "Gas Site",
+      "kind": "Cosmic Signature",
+      "name": "Sizeable Perimeter Reservoir",
+      "solar_system_id": 31000714,
+      "temporary_name": null,
+      "type": null
+    },
+    {
+      "custom_info": "{\"time_status\":1}",
+      "description": null,
+      "eve_id": "WXY-777",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 30000147,
+      "temporary_name": null,
+      "type": "Q003"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "VWX-234",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31002294,
+      "temporary_name": null,
+      "type": "F135"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "GHI-789",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000714,
+      "temporary_name": null,
+      "type": "E545"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "YZA-567",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000919,
+      "temporary_name": null,
+      "type": "K162"
+    },
+    {
+      "custom_info": "{\"mass_status\":1}",
+      "description": null,
+      "eve_id": "EFG-111",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000919,
+      "temporary_name": null,
+      "type": "Q003"
+    },
+    {
+      "custom_info": "{\"destType\":\"c3\",\"mass_status\":1}",
+      "description": null,
+      "eve_id": "DEF-456",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000714,
+      "temporary_name": "2",
+      "type": "K162"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "KLM-333",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000919,
+      "temporary_name": null,
+      "type": "E175"
+    },
+    {
+      "custom_info": "{\"time_status\":2}",
+      "description": null,
+      "eve_id": "JKL-012",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000714,
+      "temporary_name": null,
+      "type": "B274"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "MNO-345",
+      "group": "Data Site",
+      "kind": "Cosmic Signature",
+      "name": "Unsecured Frontier Enclave Relay",
+      "solar_system_id": 31000714,
+      "temporary_name": null,
+      "type": null
+    },
+    {
+      "custom_info": "{\"mass_status\":2,\"time_status\":1}",
+      "description": null,
+      "eve_id": "HIJ-222",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000919,
+      "temporary_name": null,
+      "type": "A641"
+    },
+    {
+      "custom_info": null,
+      "description": null,
+      "eve_id": "ABC-123",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000714,
+      "temporary_name": "1",
+      "type": "N062"
+    },
+    {
+      "custom_info": "{\"time_status\":2}",
+      "description": null,
+      "eve_id": "STU-901",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31002294,
+      "temporary_name": null,
+      "type": "H900"
+    },
+    {
+      "custom_info": "{\"time_status\":1}",
+      "description": null,
+      "eve_id": "BCD-890",
+      "group": "Wormhole",
+      "kind": "Cosmic Signature",
+      "name": "Unstable Wormhole",
+      "solar_system_id": 31000919,
+      "temporary_name": null,
+      "type": "C140"
+    }
+  ],
+  "systems": [
+    {
+      "custom_name": null,
+      "description": null,
+      "locked": true,
+      "name": "J163923",
+      "position": {
+        "x": 1035,
+        "y": 615
+      },
+      "solar_system_id": 31000714,
+      "status": 1,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J105443",
+      "position": {
+        "x": 1395,
+        "y": 360
+      },
+      "solar_system_id": 31000007,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "11"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J000895",
+      "position": {
+        "x": 1395,
+        "y": 240
+      },
+      "solar_system_id": 31002580,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "13"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "GEKJ-9",
+      "position": {
+        "x": 855,
+        "y": 615
+      },
+      "solar_system_id": 30000234,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J204815",
+      "position": {
+        "x": 1380,
+        "y": 735
+      },
+      "solar_system_id": 31001378,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "Abagawa",
+      "position": {
+        "x": 1275,
+        "y": 570
+      },
+      "solar_system_id": 30000147,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J103812",
+      "position": {
+        "x": 1200,
+        "y": 390
+      },
+      "solar_system_id": 31002294,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "1"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "locked": false,
+      "name": "Tama",
+      "position": {
+        "x": 1395,
+        "y": 300
+      },
+      "solar_system_id": 30002813,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "Ahbazon",
+      "position": {
+        "x": 1590,
+        "y": 720
+      },
+      "solar_system_id": 30005196,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J222104",
+      "position": {
+        "x": 1170,
+        "y": 735
+      },
+      "solar_system_id": 31000919,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "2"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "locked": false,
+      "name": "MY-T2P",
+      "position": {
+        "x": 1200,
+        "y": 900
+      },
+      "solar_system_id": 30000232,
+      "status": 0,
+      "tag": null,
+      "temporary_name": null
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J121845",
+      "position": {
+        "x": 1410,
+        "y": 660
+      },
+      "solar_system_id": 31001407,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "21"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J212612",
+      "position": {
+        "x": 1395,
+        "y": 435
+      },
+      "solar_system_id": 31002412,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "14"
+    },
+    {
+      "custom_name": null,
+      "description": null,
+      "labels": null,
+      "locked": false,
+      "name": "J140750",
+      "position": {
+        "x": 1410,
+        "y": 795
+      },
+      "solar_system_id": 31000728,
+      "status": 0,
+      "tag": null,
+      "temporary_name": "23"
+    }
+  ],
+  "version": 1
+}
