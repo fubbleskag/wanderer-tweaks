@@ -38,6 +38,7 @@
     treeLeftLow: false,
     boldSelected: true,
     edgeStyle: true,
+    secHighlight: true,
   };
   const STORE_KEY = 'wanderer-tweaks-settings';
 
@@ -893,6 +894,35 @@
   })();
 
   // =====================================================================
+  //  Feature 7: high-/low-sec highlight by security
+  // =====================================================================
+  const secHighlight = (() => {
+    // With Wanderer's "Highlight Low/High-security systems" ticked, cards in empire regions
+    // get a faction class (_Amarria_ …) whose ::after shows faction art. On those cards
+    // (only high- and low-sec), we swap the art for a soft gradient and a bar down the left
+    // edge, in the colour Wanderer gives the security number: its class title carries a
+    // global class eve-security-color-05 … -10 (high-sec) or -01 … -04 (low-sec), and the
+    // matching --eve-security-color-NN variable. Pochven keeps its art.
+    const CARD = '[class*="_RootCustomNode_"]:is([class*="_Amarria_"], [class*="_Caldaria_"], [class*="_Mataria_"], [class*="_Gallente_"])';
+    const BANDS = ['10', '09', '08', '07', '06', '05', '04', '03', '02', '01'];
+    const withSec = (nn) => `${CARD}:has([class*="_classTitle_"].eve-security-color-${nn})`;
+    const CSS = BANDS.map((nn) => `${withSec(nn)} { --wdt-sec: var(--eve-security-color-${nn}); }`).join('\n') + `
+      ${CARD}:has([class*="_classTitle_"]:is(${BANDS.map((nn) => `.eve-security-color-${nn}`).join(', ')}))::after {
+        background-image: linear-gradient(90deg, color-mix(in srgb, var(--wdt-sec) 30%, transparent), transparent 75%) !important;
+        background-position: 0 0 !important;
+        background-size: auto !important;
+        opacity: 1 !important;
+        box-shadow: inset 3px 0 0 var(--wdt-sec);
+      }
+    `;
+    let styleEl = null;
+    return {
+      tick() { if (!styleEl) styleEl = addStyle(CSS); },
+      stop() { if (styleEl) { styleEl.remove(); styleEl = null; } },
+    };
+  })();
+
+  // =====================================================================
   //  Toolbar button: redraws the map (shown while Tree layout is on)
   // =====================================================================
   const ui = (() => {
@@ -1033,6 +1063,7 @@
       { key: 'selectHome', title: 'Auto-select home on load' },
       { key: 'boldSelected', title: 'Highlight selected system' },
       { key: 'edgeStyle', title: 'Tripwire-style connections' },
+      { key: 'secHighlight', title: 'Clearer high/low-sec highlight' },
     ];
     const LEFT_OPTIONS = [
       ['treeLeftNull', 'Null-sec'],
@@ -1270,6 +1301,7 @@
       if (key === 'selectHome') selectHome.stop();
       if (key === 'boldSelected') boldSelected.stop();
       if (key === 'edgeStyle') edgeStyle.stop();
+      if (key === 'secHighlight') secHighlight.stop();
     }
     schedule();
   }
@@ -1286,6 +1318,7 @@
       if (settings.unsplashed) unsplashed.tick();
       if (settings.boldSelected) boldSelected.tick();
       if (settings.edgeStyle) edgeStyle.tick();
+      if (settings.secHighlight) secHighlight.tick();
     });
   }
 
