@@ -11,7 +11,9 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_info
+// @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @connect      esi.evetech.net
 // @inject-into  page
 // @sandbox      raw
 // @run-at       document-idle
@@ -39,28 +41,31 @@
     boldSelected: true,
     edgeStyle: true,
     secHighlight: true,
+    hubJumps: true,
   };
   const STORE_KEY = 'wanderer-tweaks-settings';
 
-  function loadSettings() {
+  // Stored values: in the userscript manager's storage, else localStorage
+  function storeGet(key) {
     let saved = null;
     try {
-      if (typeof GM_getValue === 'function') saved = GM_getValue(STORE_KEY, null);
+      if (typeof GM_getValue === 'function') saved = GM_getValue(key, null);
     } catch (e) { /* fall through */ }
     if (!saved) {
-      try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { /* ignore */ }
+      try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) { /* ignore */ }
     }
-    return { ...DEFAULTS, ...(saved || {}) };
+    return saved;
   }
 
-  function saveSettings() {
+  function storeSet(key, value) {
     try {
-      if (typeof GM_setValue === 'function') return GM_setValue(STORE_KEY, settings);
+      if (typeof GM_setValue === 'function') return GM_setValue(key, value);
     } catch (e) { /* fall through */ }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ }
   }
 
-  const settings = loadSettings();
+  const settings = { ...DEFAULTS, ...(storeGet(STORE_KEY) || {}) };
+  const saveSettings = () => storeSet(STORE_KEY, settings);
 
   // =====================================================================
   //  Shared helpers
@@ -108,6 +113,28 @@
 
   const findHomeNode = () =>
     document.querySelector(`.react-flow__node:has(${HOME_INNER})`);
+
+  // Map connections as [sourceId, targetId]
+  function edges() {
+    const list = [];
+    document.querySelectorAll('.react-flow__edge').forEach((el) => {
+      const m =
+        /Edge from (\S+) to (\S+)/.exec(el.getAttribute('aria-label') || '') ||
+        /rf__edge-([^_]+)_(.+)$/.exec(el.dataset.testid || '');
+      if (m) list.push([m[1], m[2]]);
+    });
+    return list;
+  }
+
+  // 'null' / 'low' / 'high' for k-space (from the security number), else the class label (c4, t …)
+  function nodeClass(el) {
+    const t = lc((el.querySelector('[class*="_classTitle_"]') || {}).textContent);
+    if (/^-?\d/.test(t)) {
+      const sec = parseFloat(t);
+      return sec <= 0 ? 'null' : sec < 0.5 ? 'low' : 'high';
+    }
+    return t;
+  }
 
   // =====================================================================
   //  Tooltip (shared): styled like Wanderer's own tooltips, shown instantly on hover
@@ -571,29 +598,8 @@
       return map;
     }
 
-    function edges() {
-      const list = [];
-      document.querySelectorAll('.react-flow__edge').forEach((el) => {
-        const m =
-          /Edge from (\S+) to (\S+)/.exec(el.getAttribute('aria-label') || '') ||
-          /rf__edge-([^_]+)_(.+)$/.exec(el.dataset.testid || '');
-        if (m) list.push([m[1], m[2]]);
-      });
-      return list;
-    }
-
     // React Flow only puts "nopan" on nodes it lets you drag; locked systems lack it
     const isDraggable = (el) => el.classList.contains('nopan');
-
-    // 'null' / 'low' / 'high' for k-space (from the security number), else the class label (c4, t …)
-    function nodeClass(el) {
-      const t = lc((el.querySelector('[class*="_classTitle_"]') || {}).textContent);
-      if (/^-?\d/.test(t)) {
-        const sec = parseFloat(t);
-        return sec <= 0 ? 'null' : sec < 0.5 ? 'low' : 'high';
-      }
-      return t;
-    }
 
     // ---- React internals: the map's own handlers and node data ----
     function flowProps() {
@@ -923,6 +929,193 @@
   })();
 
   // =====================================================================
+  //  Feature 8: jumps to Jita and Amarr on k-space systems
+  // =====================================================================
+  const hubJumps = (() => {
+    // Each k-space card gets two boxes, like Tripwire's: the total jumps from Home to Jita
+    // (blue) and to Amarr (yellow) = the shortest gate route from ESI + the wormhole jumps from
+    // Home to that system on the map. Gate routes don't change, so they're cached for good
+    // (re-checked after MAX_AGE); the chain part is worked out live from the map's connections.
+    // Wanderer's Content-Security-Policy blocks fetch() to ESI, so this needs the userscript
+    // manager's GM_xmlhttpRequest (and @connect esi.evetech.net).
+    const HUBS = [
+      { key: 'jita', name: 'Jita', id: 30000142 },
+      { key: 'amarr', name: 'Amarr', id: 30002187 },
+    ];
+    const CACHE_KEY = 'wanderer-tweaks-routes';
+    const MAX_AGE = 90 * 24 * 3600 * 1000;
+    const RETRY_MS = 5 * 60 * 1000; // after a failed lookup
+    const PARALLEL = 2;
+    const FAR = 10; // boxes for longer trips are dimmed
+    const KSPACE = new Set(['high', 'low', 'null', 'p', 'n']); // with Pochven and Zarzakh
+    const canRequest = () => typeof GM_xmlhttpRequest === 'function';
+
+    addStyle(`
+      .wdt-hubs {
+        position: absolute; top: 2px; right: 4px; z-index: 1;
+        display: flex; gap: 2px;
+      }
+      .wdt-hub {
+        min-width: 13px; padding: 0 2px; border: 1px solid; border-radius: 2px;
+        background: rgba(0, 0, 0, 0.45); font-size: 9px; line-height: 10px;
+        font-weight: 700; text-align: center;
+      }
+      .wdt-hub-jita { color: #38bdf8; border-color: #38bdf8; }
+      .wdt-hub-amarr { color: #facc15; border-color: #facc15; }
+      .wdt-hub-far { opacity: 0.7; } /* more than FAR jumps, as Tripwire dimmed them */
+    `);
+
+    // { [solarSystemId]: { jita: jumps | null, amarr: jumps | null, t: when } }; null = no gate route
+    const cache = storeGet(CACHE_KEY) || {};
+    const fresh = (id) => cache[id] && Date.now() - cache[id].t < MAX_AGE;
+
+    // ---- ESI lookups, a couple at a time ----
+    const queue = [];
+    const queued = new Set();
+    const failedAt = new Map();
+    let active = 0;
+
+    // Shortest gate route: the number of jumps, or null if there's none (Pochven, Thera …)
+    function route(from, to) {
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url: `https://esi.evetech.net/latest/route/${from}/${to}/?flag=shortest`,
+          timeout: 15000,
+          onload: (r) => {
+            if (r.status === 404) return resolve(null);
+            if (r.status !== 200) return reject(new Error(`ESI answered ${r.status}`));
+            try {
+              const list = JSON.parse(r.responseText);
+              return Array.isArray(list) ? resolve(list.length - 1) : reject(new Error('unexpected answer'));
+            } catch (e) { return reject(e); }
+          },
+          onerror: () => reject(new Error('request failed')),
+          ontimeout: () => reject(new Error('request timed out')),
+        });
+      });
+    }
+
+    function enqueue(id) {
+      if (queued.has(id) || Date.now() - (failedAt.get(id) || 0) < RETRY_MS) return;
+      queued.add(id);
+      queue.push(id);
+      pump();
+    }
+
+    function pump() {
+      while (active < PARALLEL && queue.length) {
+        const id = queue.shift();
+        active++;
+        Promise.all(HUBS.map((h) => route(id, h.id)))
+          .then((jumps) => {
+            cache[id] = { t: Date.now() };
+            HUBS.forEach((h, i) => { cache[id][h.key] = jumps[i]; });
+            storeSet(CACHE_KEY, cache);
+            schedule();
+          })
+          .catch((e) => {
+            failedAt.set(id, Date.now());
+            console.warn('[Wanderer Tweaks] Route lookup failed for system', id, e.message);
+          })
+          .finally(() => {
+            active--;
+            queued.delete(id);
+            pump();
+          });
+      }
+    }
+
+    // ---- the chain part: wormhole jumps from Home to each system ----
+    function chainDepths() {
+      const home = findHomeNode();
+      if (!home) return new Map();
+      const adj = new Map();
+      for (const [a, b] of edges()) {
+        if (!adj.has(a)) adj.set(a, []);
+        if (!adj.has(b)) adj.set(b, []);
+        adj.get(a).push(b);
+        adj.get(b).push(a);
+      }
+      const depth = new Map([[home.dataset.id, 0]]);
+      const queueIds = [home.dataset.id];
+      while (queueIds.length) {
+        const id = queueIds.shift();
+        for (const n of adj.get(id) || []) {
+          if (depth.has(n)) continue;
+          depth.set(n, depth.get(id) + 1);
+          queueIds.push(n);
+        }
+      }
+      return depth;
+    }
+
+    // ---- the boxes ----
+    function tick() {
+      if (!canRequest()) return;
+      const depths = chainDepths();
+      for (const node of document.querySelectorAll('.react-flow__node[data-id]')) {
+        const id = node.dataset.id;
+        const card = node.querySelector('[class*="_RootCustomNode_"]');
+        if (!card) continue;
+        let box = card.querySelector(':scope > .wdt-hubs');
+        const isKSpace = /^\d+$/.test(id) && KSPACE.has(nodeClass(node));
+        if (isKSpace && !fresh(id)) enqueue(id);
+        const c = isKSpace ? cache[id] : undefined;
+        if (!c || HUBS.every((h) => c[h.key] == null)) {
+          if (box) box.remove();
+          continue;
+        }
+        const chain = depths.get(id); // undefined: not linked to Home
+        const sig = JSON.stringify([HUBS.map((h) => c[h.key]), chain]);
+        if (box && box.dataset.sig === sig) continue;
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'wdt-hubs';
+          card.appendChild(box);
+        }
+        box.dataset.sig = sig;
+        box.replaceChildren(...HUBS.map((h) => {
+          const gate = c[h.key];
+          const item = document.createElement('span');
+          const total = gate == null ? null : gate + (chain || 0);
+          item.className = `wdt-hub wdt-hub-${h.key}${total > FAR ? ' wdt-hub-far' : ''}`;
+          item.textContent = total == null ? '–' : String(total);
+          item.dataset.hub = h.name;
+          item.dataset.gate = gate == null ? '' : String(gate);
+          item.dataset.chain = chain == null ? '' : String(chain);
+          return item;
+        }));
+      }
+    }
+
+    tooltip.register('.wdt-hub', (item) => {
+      const { hub, gate, chain } = item.dataset;
+      const lines = [];
+      if (gate === '') lines.push([`No gate route to ${hub}`, 'wdt-tip-id']);
+      else if (chain === '') {
+        lines.push([`${hub}: ${gate} jumps by gate`, 'wdt-tip-id'], ['Not linked to Home on the map', 'wdt-tip-dim']);
+      } else {
+        lines.push([`${hub}: ${Number(gate) + Number(chain)} jumps from Home`, 'wdt-tip-id']);
+        lines.push([`${gate} by gate + ${chain} through the chain`, 'wdt-tip-dim']);
+      }
+      const content = document.createElement('div');
+      for (const [t, cls] of lines) {
+        const row = document.createElement('div');
+        row.className = cls;
+        row.textContent = t;
+        content.appendChild(row);
+      }
+      return { content, side: 'top' };
+    });
+
+    return {
+      tick,
+      stop() { document.querySelectorAll('.wdt-hubs').forEach((b) => b.remove()); },
+    };
+  })();
+
+  // =====================================================================
   //  Toolbar button: redraws the map (shown while Tree layout is on)
   // =====================================================================
   const ui = (() => {
@@ -1064,6 +1257,7 @@
       { key: 'boldSelected', title: 'Highlight selected system' },
       { key: 'edgeStyle', title: 'Tripwire-style connections' },
       { key: 'secHighlight', title: 'Clearer high/low-sec highlight' },
+      { key: 'hubJumps', title: 'Show jumps to Jita and Amarr' },
     ];
     const LEFT_OPTIONS = [
       ['treeLeftNull', 'Null-sec'],
@@ -1302,6 +1496,7 @@
       if (key === 'boldSelected') boldSelected.stop();
       if (key === 'edgeStyle') edgeStyle.stop();
       if (key === 'secHighlight') secHighlight.stop();
+      if (key === 'hubJumps') hubJumps.stop();
     }
     schedule();
   }
@@ -1319,6 +1514,7 @@
       if (settings.boldSelected) boldSelected.tick();
       if (settings.edgeStyle) edgeStyle.tick();
       if (settings.secHighlight) secHighlight.tick();
+      if (settings.hubJumps) hubJumps.tick();
     });
   }
 

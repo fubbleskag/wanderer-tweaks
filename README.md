@@ -11,6 +11,7 @@ Each feature except Redraw map can be switched on or off in the script's setting
 - **Auto-select home on load.** When a map opens, the system with the **Home** status is selected automatically.
 - **Highlight selected system.** The selected system on the map gets a 2px border, so it's easier to spot.
 - **Clearer high/low-sec highlight.** When Wanderer's own *Highlight Low/High-security systems* setting is on, high- and low-sec systems get a bar down the left edge and a soft tint in the colour of their security number, instead of the faint faction picture.
+- **Show jumps to Jita and Amarr.** Each k-space system gets two small boxes in its top-right corner: the total jumps from Home to Jita (blue) and to Amarr (yellow), counting the wormhole jumps through your chain plus the shortest gate route. Boxes for trips of more than 10 jumps are slightly dimmed. Hover over a box for the breakdown. Gate routes come from CCP's public ESI and are remembered, so each system is only looked up once.
 - **Tripwire-style connections.** Each wormhole connection is one line: orange at half mass, red when critical, dashed under 4 hours left, dotted under 1 hour. Gates and jump bridges look as before.
 - **Redraw map.** A toolbar button that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered: named wormhole systems by temp name, then unnamed ones by class (C1 to C6), then high-sec, low-sec and null-sec. Exits from Home to null-sec go on Home's left by default; in the settings you can pin any of null-, high- and low-sec to the left. There are two spacing options: **Normal** and **Compact**.
 
@@ -38,6 +39,8 @@ Your userscript manager will open an install page. Click **Install**.
 Open your Wanderer map, or reload it if it's already open. A **Redraw map button**, a small tree-diagram icon, now appears in Wanderer's toolbar:
 - in the bar on the right of the screen (Wanderer's default), at the bottom, just below the settings cog
 - or, if you've switched Wanderer to its top menu, next to the search button
+
+The first time a map with k-space systems loads, your userscript manager may ask whether the script can connect to `esi.evetech.net` (CCP's public EVE API). Allow it to see jumps to Jita and Amarr. It only sends solar system IDs.
 
 If your corp or alliance runs its own Wanderer site, follow the next section first. Otherwise nothing will appear.
 
@@ -109,6 +112,7 @@ Tampermonkey checks for new versions automatically, roughly once a day. To updat
   - On Chrome or Edge, check that **Allow User Scripts** is turned on (see step 1).
   - Reload the page.
 - **"Couldn't reach the map's internals" when redrawing:** the script needs to run in the page itself. Check that you're on a recent version of Tampermonkey or Violentmonkey.
+- **No jump boxes on k-space systems:** check that you allowed connections to `esi.evetech.net` (in Tampermonkey: the script's **Settings** tab, under **XHR Security**). Safari's Userscripts app can't make these requests, so the boxes don't appear there.
 - **Anything else:** open the browser console (F12) and look for messages that start with `[Wanderer Tweaks]`. Please [open an issue](https://github.com/fubbleskag/wanderer-tweaks/issues) with what you see.
 
 ## License

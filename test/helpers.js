@@ -7,7 +7,9 @@ const { JSDOM } = require('jsdom');
 const SCRIPT = fs.readFileSync(path.join(__dirname, '..', 'wanderer-tweaks.user.js'), 'utf8');
 const STORE_KEY = 'wanderer-tweaks-settings';
 
-function load(html, { settings, rect } = {}) {
+// gm: functions to provide as userscript manager APIs, e.g. { GM_xmlhttpRequest }
+// store: other stored values, as { key: value }
+function load(html, { settings, rect, gm = {}, store = {} } = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><body>${html}</body>`, {
     url: 'https://wanderer.ltd/',
     runScripts: 'outside-only',
@@ -15,6 +17,8 @@ function load(html, { settings, rect } = {}) {
   const w = dom.window;
   const d = w.document;
   if (settings) w.localStorage.setItem(STORE_KEY, JSON.stringify(settings));
+  for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, JSON.stringify(v));
+  Object.assign(w, gm);
 
   // jsdom has no layout: treat attached elements as visible, give everything one rect
   w.Element.prototype.getClientRects = function () { return this.isConnected ? [{}] : []; };

@@ -58,6 +58,7 @@ test('panel layout', async () => {
     'Highlight selected system',
     'Tripwire-style connections',
     'Clearer high/low-sec highlight',
+    'Show jumps to Jita and Amarr',
     'footer: Wanderer Tweaks v1.0 by fubbleskag - GitHub',
   ]);
   const sub = p.d.querySelector('.wdt-set-sub');
