@@ -631,6 +631,18 @@
       return /^\d+$/.test(name) ? name : '';
     }
 
+    // Where a system goes among its siblings: [group, order within the group].
+    // cls is nodeClass(): 'high' / 'low' / 'null' for K-space, otherwise Wanderer's class label
+    // in lower case ('c1'…'c6', 't' Thera, 'c13', 'd' drifter, 'p' Pochven, 'n' Zarzakh …)
+    const KSPACE = { high: 0, low: 1, null: 2, p: 2, n: 2 };
+    const JCLASS = { t: 12, d: 14 }; // after C1–C6, around C13 (Wanderer's class ids)
+    function siblingRank(cls, temp) {
+      if (cls in KSPACE) return [2, KSPACE[cls]];
+      if (temp) return [0, 0];
+      const m = /^c(\d+)$/.exec(cls);
+      return [1, m ? Number(m[1]) : JCLASS[cls] || 99];
+    }
+
     // ---- layout ----
     function computeLayout(layout, props) {
       const els = nodeEls();
@@ -663,11 +675,17 @@
         }
       }
 
-      // Siblings: temp names first (1, 2, 11 …), then the rest in current top-to-bottom order
+      // Siblings: named J-space by temp name (1, 2, 11 …), then unnamed J-space by class,
+      // then K-space: high-, low-, then null-sec. Ties keep their current top-to-bottom order.
       const cur = new Map([...els].map(([id, el]) => [id, readPos(el)]));
       const temp = new Map([...els.keys()].map((id) => [id, tempNameOf(id, props)]));
+      const rank = new Map([...els].map(([id, el]) => [id, siblingRank(nodeClass(el), temp.get(id))]));
       for (const kids of children.values()) {
         kids.sort((a, b) => {
+          const ra = rank.get(a), rb = rank.get(b);
+          if (ra[0] !== rb[0]) return ra[0] - rb[0];
+          if (ra[1] !== rb[1]) return ra[1] - rb[1];
+          // Same group: temp names first, in natural order (named K-space, mostly)
           const ta = temp.get(a), tb = temp.get(b);
           if (ta && tb) {
             const c = collator.compare(ta, tb);

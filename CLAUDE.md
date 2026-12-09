@@ -11,7 +11,7 @@ There is no build step, and the script itself has no dependencies; it's installe
 | `sigSort` | Sort info column by temp name | When the Signatures **Info** column is sorted, rows are ordered by temp name (natural order). Unnamed wormholes come next, then other sites. Unnamed rows stay at the bottom in both directions. |
 | `unsplashed` | Show unsplashed holes as text | The coloured pills under systems become labelled boxes (`C4`, `H`, `N`, `?` …) in the same colour. |
 | `selectHome` | Auto-select home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
-| — | Redraw map (always on) | The toolbar button lays the chain out left-to-right from Home. Siblings are ordered by temp name. Neighbours of Home whose kind is ticked under "Pin to the left:" go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). There's no on/off switch: the button is always there (a saved `treeLayout` from older versions is ignored). |
+| — | Redraw map (always on) | The toolbar button lays the chain out left-to-right from Home. Siblings: named J-space by temp name, unnamed J-space by class, then high-, low-, null-sec. Neighbours of Home whose kind is ticked under "Pin to the left:" go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). There's no on/off switch: the button is always there (a saved `treeLayout` from older versions is ignored). |
 | `boldSelected` | Highlight selected system | The selected system's card gets a 2px border instead of 1px, keeping Wanderer's colours. |
 | `edgeStyle` | Tripwire-style connections | Wormhole connections become one line: colour by mass (orange half, red verge), dashed under 4h, dotted under 1h. Gates and bridges unchanged. |
 
@@ -80,7 +80,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 - **selectHome:** waits for the Home node, then about 600 ms for the map to settle. It dispatches pointer/mouse down/up/click, falling back to focus + Enter. Re-runs when `location.pathname` changes; gives up after 30 s.
 - **Redraw map (tree layout):**
   - Builds a breadth-first tree from Home.
-  - Siblings: temp names first (natural order), then the rest by current y, then x.
+  - Siblings (`siblingRank()`): named J-space by temp name (natural order); unnamed J-space by class (C1–C6, then Thera = 12, C13, drifters = 14, anything else last); then K-space: high-, low-, null-sec, with Pochven (`P`) and Zarzakh (`N`) counted as null-sec. Within a group, temp names come first (natural order), then current y, then x. The class comes from the `_classTitle_` text: the security number for K-space, Wanderer's short class name otherwise.
   - Home's neighbours whose kind is ticked in the settings (`leftOfHome()`: null-sec = security ≤ 0.0, low-sec < 0.5, high-sec ≥ 0.5) are mirrored to the left, centred on Home's row.
   - Each parent is centred on its children. `x = home.x ± depth*180` and `y` comes from the row × siblingStep. Positions snap to the 15-unit grid, and Home stays where it is.
   - Moves call `props.onNodesChange([{type:'position',…}])` and `props.onNodeDragStop(evt, node, [node])`, 120 ms apart. Wanderer saves each one like a manual drag.
@@ -136,7 +136,7 @@ Notes:
 - **Signatures:** sort Info ascending and descending. Temp names should be in numeric order with unnamed at the bottom, columns aligned and no gaps between rows. Sorting another column should bring back the normal table.
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.
 - **Home:** after a reload, Home is selected.
-- **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left (and high- or low-sec when ticked), siblings are in temp-name order, and the previous selection (one or several systems) is selected again.
+- **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left (and high- or low-sec when ticked), siblings are in order (named J-space, unnamed J-space by class, then high-, low-, null-sec), and the previous selection (one or several systems) is selected again.
 - **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly.
 - **Connections:** with Tripwire-style connections on, a half-mass hole is orange, a verge hole red, under 4h dashed and under 1h dotted; gates keep Wanderer's look. Turning it off restores Wanderer's two-tone lines.
 - **Selected system:** with Highlight selected system on, the selected card has a thicker border; turning it off restores Wanderer's 1px.
