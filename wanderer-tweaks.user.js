@@ -928,7 +928,8 @@
     const OPEN = `.vertical-tabs-container:has(#${TAB_ID}.p-tabview-selected)`;
     const THEIR_TAB = `${OPEN} .p-tabview-nav li.p-tabview-selected:not(#${TAB_ID})`;
     addStyle(`
-      #${PANEL_ID} { display: none; overflow: auto; max-height: 100%; }
+      /* scrollbar-gutter keeps room for the scrollbar, so it never covers the checkboxes */
+      #${PANEL_ID} { display: none; overflow: auto; max-height: 100%; scrollbar-gutter: stable; padding-right: 8px; }
       ${OPEN} #${PANEL_ID} { display: block; }
       ${OPEN} .p-tabview-panels > :not(#${PANEL_ID}) { display: none !important; }
       ${THEIR_TAB} { background-color: var(--surface-card); border-right-color: var(--surface-hover); }
@@ -938,16 +939,11 @@
 
       #${PANEL_ID} .wdt-set-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
       #${PANEL_ID} .wdt-set-desc { margin-top: 2px; padding-right: 28px; color: var(--gray-400); font-size: 11px; line-height: 1.35; }
-      #${PANEL_ID} .wdt-set-opts { display: flex; gap: 14px; margin-top: 4px; color: var(--gray-200); font-size: 12px; }
-      #${PANEL_ID} .wdt-set-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-      #${PANEL_ID} .wdt-set-opts input { accent-color: var(--primary-color); cursor: pointer; margin: 0; }
-      #${PANEL_ID} .wdt-set-opts.wdt-off { opacity: 0.4; pointer-events: none; }
-      #${PANEL_ID} .wdt-set-opts-label { min-width: 92px; color: var(--gray-400); }
-      #${PANEL_ID} .wdt-set-foot {
-        margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--surface-border);
-        color: var(--gray-400); font-size: 11px;
-      }
-      #${PANEL_ID} .wdt-set-foot a { color: var(--primary-color); }
+      #${PANEL_ID} .wdt-set-head a { font-size: 0.7rem; color: #78716c; text-decoration: none; }
+      #${PANEL_ID} .wdt-set-head a:hover { color: var(--primary-color); }
+      #${PANEL_ID} .wdt-set-sub { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+      #${PANEL_ID} .wdt-set-sub.wdt-off { opacity: 0.4; pointer-events: none; }
+      #${PANEL_ID} .wdt-set-sub .p-dropdown { min-width: 9rem; }
 
       /* PrimeReact checkbox markup, sized like Wanderer's (WdCheckbox size "m") */
       .wdt-cb { position: relative; display: inline-flex; width: 16px; height: 16px; }
@@ -957,6 +953,14 @@
       }
       .wdt-cb .p-checkbox-box { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
       .wdt-cb .p-checkbox-icon { width: 10px; height: 10px; }
+      /* size "xs", as in Wanderer's option grids (e.g. Notification > Scopes) */
+      .wdt-cb.wdt-cb-xs, .wdt-cb.wdt-cb-xs .p-checkbox-box { width: 14px; height: 14px; }
+      .wdt-cb.wdt-cb-xs .p-checkbox-icon { width: 9px; height: 9px; }
+
+      /* PrimeReact dropdown markup; the option list is our own element on <body> */
+      .wdt-dd { cursor: pointer; }
+      .wdt-dd .p-dropdown-trigger svg { width: 14px; height: 14px; }
+      .wdt-dd-panel { position: fixed; z-index: 100000; }
     `);
     const CHECK_SVG =
       '<svg class="p-icon p-checkbox-icon" viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
@@ -1004,10 +1008,10 @@
     }
 
     // A checkbox using PrimeReact's markup, so Wanderer's theme styles it
-    function checkbox(checked, onChange) {
+    function checkbox(checked, onChange, small) {
       const input = el('input', { type: 'checkbox', className: 'p-checkbox-input', checked });
       const box = el('div', { className: 'p-checkbox-box' });
-      const root = el('div', { className: 'p-checkbox p-component wdt-cb' }, [input, box]);
+      const root = el('div', { className: `p-checkbox p-component wdt-cb${small ? ' wdt-cb-xs' : ''}` }, [input, box]);
       const paint = () => {
         root.classList.toggle('p-highlight', input.checked);
         box.classList.toggle('p-highlight', input.checked);
@@ -1027,52 +1031,134 @@
       ]);
     }
 
+    // A small labelled checkbox, as in Wanderer's option grids (WdCheckbox size "xs")
+    function smallCheckbox(label, checked, onChange) {
+      return el('label', { className: 'flex items-center' }, [
+        checkbox(checked, onChange, true),
+        el('span', { className: 'select-none ml-1 text-xs text-stone-400', textContent: label }),
+      ]);
+    }
+
+    // A dropdown using PrimeReact's markup, so Wanderer's theme styles it.
+    // options: [[value, label]]
+    const CHEVRON_SVG =
+      '<svg class="p-icon p-dropdown-trigger-icon" viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
+      '<path d="M2.5 5l4.5 4.5L11.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    let openList = null; // { panel, close }
+
+    function dropdown(options, value, onChange) {
+      const label = el('span', { className: 'p-dropdown-label p-inputtext' });
+      const trigger = el('div', { className: 'p-dropdown-trigger' });
+      trigger.innerHTML = CHEVRON_SVG;
+      const root = el('div', { className: 'p-dropdown p-component p-inputwrapper p-inputwrapper-filled text-sm wdt-dd', tabIndex: 0 }, [label, trigger]);
+      root.setAttribute('role', 'combobox');
+      const show = () => { label.textContent = (options.find(([v]) => v === value) || options[0])[1]; };
+      show();
+
+      function close() {
+        if (!openList) return;
+        openList.panel.remove();
+        document.removeEventListener('mousedown', outside, true);
+        document.removeEventListener('keydown', onKey, true);
+        root.classList.remove('p-focus', 'p-dropdown-open');
+        openList = null;
+      }
+      function outside(e) {
+        if (!openList.panel.contains(e.target) && !root.contains(e.target)) close();
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.stopPropagation(); close(); }
+      }
+      function open() {
+        if (openList) { const same = openList.root === root; openList.close(); if (same) return; }
+        const items = el('ul', { className: 'p-dropdown-items' });
+        items.setAttribute('role', 'listbox');
+        for (const [v, text] of options) {
+          const li = el('li', { className: `p-dropdown-item${v === value ? ' p-highlight' : ''}`, textContent: text });
+          li.setAttribute('role', 'option');
+          li.setAttribute('aria-selected', String(v === value));
+          li.addEventListener('click', () => {
+            value = v;
+            show();
+            close();
+            onChange(v);
+          });
+          items.appendChild(li);
+        }
+        const panel = el('div', { className: 'p-dropdown-panel p-component wdt-dd-panel' }, [
+          el('div', { className: 'p-dropdown-items-wrapper' }, [items]),
+        ]);
+        const r = root.getBoundingClientRect();
+        panel.style.left = `${r.left}px`;
+        panel.style.top = `${r.bottom + 2}px`;
+        panel.style.minWidth = `${r.width}px`;
+        document.body.appendChild(panel);
+        root.classList.add('p-focus', 'p-dropdown-open');
+        openList = { panel, close, root };
+        document.addEventListener('mousedown', outside, true);
+        document.addEventListener('keydown', onKey, true);
+      }
+      root.addEventListener('click', open);
+      root.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+      return root;
+    }
+
+    // A label, dotted line and control, as in Wanderer's dropdown settings
+    function controlRow(label, control) {
+      return el('div', { className: 'grid grid-cols-[auto_1fr_auto] items-center' }, [
+        el('label', { className: 'select-none text-xs text-stone-300', textContent: label }),
+        el('div', { className: 'mx-3 h-px border-b-2 border-dotted border-[#3f3f3f]' }),
+        control,
+      ]);
+    }
+
     function buildPanel() {
+      if (openList) openList.close();
       const panel = el('div', { id: PANEL_ID, className: 'p-tabview-panel' });
       panel.setAttribute('role', 'tabpanel');
       const list = el('div', { className: 'wdt-set-list' });
 
+      // Section header, as in Wanderer's Notification tab ("KILLS")
+      list.appendChild(el('div', { className: 'flex items-center gap-3 wdt-set-head' }, [
+        el('span', { className: 'text-[0.7rem] uppercase tracking-wider text-stone-500', textContent: `Wanderer Tweaks ${VERSION}` }),
+        el('div', { className: 'h-px flex-1 bg-stone-700/70' }),
+        el('a', { href: HOMEPAGE, target: '_blank', rel: 'noopener', textContent: 'GitHub' }),
+      ]));
+
       for (const f of FEATURES) {
-        const subOpts = []; // option rows that only apply while the feature is on
+        let sub = null; // options that only apply while the feature is on
         const row = switchRow(f.title, !!settings[f.key], (on) => {
           setFeature(f.key, on);
-          subOpts.forEach((o) => o.classList.toggle('wdt-off', !on));
+          if (sub) sub.classList.toggle('wdt-off', !on);
         });
         const item = el('div', {}, [row, el('div', { className: 'wdt-set-desc', textContent: f.desc })]);
 
         if (f.extra === 'tree') {
-          // Spacing: Normal / Compact
-          const spacing = el('div', { className: 'wdt-set-opts' }, [el('span', { className: 'wdt-set-opts-label', textContent: 'Spacing:' })]);
-          for (const [key, layout] of Object.entries(tree.LAYOUTS)) {
-            const r = el('input', { type: 'radio', name: 'wdt-variant', value: key, checked: settings.treeVariant === key });
-            r.addEventListener('change', () => {
-              if (!r.checked) return;
-              settings.treeVariant = key;
+          const spacing = dropdown(
+            Object.entries(tree.LAYOUTS).map(([key, layout]) => [key, layout.name]),
+            settings.treeVariant,
+            (key) => { settings.treeVariant = key; saveSettings(); },
+          );
+          const grid = el('div', { className: 'grid grid-cols-3 gap-x-4 gap-y-2' },
+            LEFT_OPTIONS.map(([key, name]) => smallCheckbox(name, !!settings[key], (on) => {
+              settings[key] = on;
               saveSettings();
-            });
-            spacing.appendChild(el('label', { title: `${layout.siblingStep} row spacing` }, [r, layout.name]));
-          }
-          // Which systems linked to Home go on its left
-          const left = el('div', { className: 'wdt-set-opts' }, [el('span', { className: 'wdt-set-opts-label', textContent: 'On Home\'s left:' })]);
-          for (const [key, name] of LEFT_OPTIONS) {
-            const c = el('input', { type: 'checkbox', checked: !!settings[key] });
-            c.addEventListener('change', () => {
-              settings[key] = c.checked;
-              saveSettings();
-            });
-            left.appendChild(el('label', {}, [c, name]));
-          }
-          subOpts.push(spacing, left);
-          subOpts.forEach((o) => {
-            o.classList.toggle('wdt-off', !settings[f.key]);
-            item.appendChild(o);
-          });
+            })));
+          sub = el('div', { className: 'wdt-set-sub' }, [
+            controlRow('Spacing:', spacing),
+            el('div', { className: 'flex flex-col gap-2' }, [
+              el('span', { className: 'text-xs text-stone-300', textContent: "On Home's left" }),
+              grid,
+            ]),
+          ]);
+          sub.classList.toggle('wdt-off', !settings[f.key]);
+          item.appendChild(sub);
         }
         list.appendChild(item);
       }
 
-      const link = el('a', { href: HOMEPAGE, target: '_blank', rel: 'noopener', textContent: 'GitHub' });
-      list.appendChild(el('div', { className: 'wdt-set-foot' }, [`Wanderer Tweaks ${VERSION} · `, link]));
       panel.appendChild(list);
       return panel;
     }
