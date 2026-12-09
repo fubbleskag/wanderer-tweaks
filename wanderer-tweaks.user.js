@@ -14,6 +14,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      esi.evetech.net
+// @connect      api.eve-scout.com
 // @inject-into  page
 // @sandbox      raw
 // @run-at       document-idle
@@ -42,6 +43,12 @@
     edgeStyle: true,
     secHighlight: true,
     hubJumps: true,
+    // Which hubs it shows
+    hubJita: true,
+    hubAmarr: true,
+    hubThera: true,
+    hubTurnur: false,
+    hubRoute: 'shortest', // 'shortest' | 'secure'
   };
   const STORE_KEY = 'wanderer-tweaks-settings';
 
@@ -929,30 +936,43 @@
   })();
 
   // =====================================================================
-  //  Feature 8: jumps to Jita and Amarr on k-space systems
+  //  Feature 8: jumps from Home to Jita, Amarr, Thera and Turnur on k-space systems
   // =====================================================================
   const hubJumps = (() => {
-    // Each k-space card gets two boxes, like Tripwire's: the total jumps from Home to Jita
-    // (blue) and to Amarr (yellow) = the shortest gate route from ESI + the wormhole jumps from
-    // Home to that system on the map. Gate routes don't change, so they're cached for good
-    // (re-checked after MAX_AGE); the chain part is worked out live from the map's connections.
-    // Wanderer's Content-Security-Policy blocks fetch() to ESI, so this needs the userscript
-    // manager's GM_xmlhttpRequest (and @connect esi.evetech.net).
+    // Each k-space card gets a small box per chosen hub, like Tripwire's: the total jumps from
+    // Home = the route from that system to the hub + the wormhole jumps from Home to it on the
+    // map. Routes to Jita and Amarr are gate routes from ESI, which don't change, so they're
+    // kept for good (re-checked after 90 days). Routes to Thera and Turnur come from EVE-Scout,
+    // which tracks their current wormholes; they change, so they're kept for 10 minutes. The
+    // chain part is worked out live from the map's connections.
+    // Wanderer's Content-Security-Policy blocks fetch() to other sites, so this needs the
+    // userscript manager's GM_xmlhttpRequest (and @connect for both sites).
     const HUBS = [
-      { key: 'jita', name: 'Jita', id: 30000142 },
-      { key: 'amarr', name: 'Amarr', id: 30002187 },
+      { key: 'jita', setting: 'hubJita', name: 'Jita', esiId: 30000142 },
+      { key: 'amarr', setting: 'hubAmarr', name: 'Amarr', esiId: 30002187 },
+      { key: 'thera', setting: 'hubThera', name: 'Thera' },
+      { key: 'turnur', setting: 'hubTurnur', name: 'Turnur' },
     ];
-    const CACHE_KEY = 'wanderer-tweaks-routes';
-    const MAX_AGE = 90 * 24 * 3600 * 1000;
+    const CACHE_KEY = 'wanderer-tweaks-jumps';
+    const GATE_MAX_AGE = 90 * 24 * 3600 * 1000;
+    const SCOUT_MAX_AGE = 10 * 60 * 1000;
     const RETRY_MS = 5 * 60 * 1000; // after a failed lookup
     const PARALLEL = 2;
     const FAR = 10; // boxes for longer trips are dimmed
     const KSPACE = new Set(['high', 'low', 'null', 'p', 'n']); // with Pochven and Zarzakh
+    // Route preference: what each service calls it
+    const ROUTES = {
+      shortest: { name: 'Shortest', esi: 'shortest', scout: 'shortest-kspace' },
+      secure: { name: 'Safest', esi: 'secure', scout: 'safer' },
+    };
+    const route = () => (ROUTES[settings.hubRoute] ? settings.hubRoute : 'shortest');
     const canRequest = () => typeof GM_xmlhttpRequest === 'function';
 
     addStyle(`
+      /* Above the card's top-right corner; Wanderer's own tabs up there (kills, labels …)
+         start at its top-left */
       .wdt-hubs {
-        position: absolute; top: 2px; right: 4px; z-index: 1;
+        position: absolute; bottom: 100%; right: 4px; margin-bottom: 2px; z-index: 1;
         display: flex; gap: 2px;
       }
       .wdt-hub {
@@ -962,33 +982,32 @@
       }
       .wdt-hub-jita { color: #38bdf8; border-color: #38bdf8; }
       .wdt-hub-amarr { color: #facc15; border-color: #facc15; }
+      .wdt-hub-thera { color: #e5e5e5; border-color: #a3a3a3; }
+      .wdt-hub-turnur { color: #c084fc; border-color: #c084fc; }
       .wdt-hub-far { opacity: 0.7; } /* more than FAR jumps, as Tripwire dimmed them */
     `);
 
-    // { [solarSystemId]: { jita: jumps | null, amarr: jumps | null, t: when } }; null = no gate route
+    // { [solarSystemId]: { name, hubs: { '<route>.<hub>': { jumps: n | null, via, t } } } },
+    // e.g. hubs['shortest.jita']; jumps null = no route (Pochven, Thera …)
     const cache = storeGet(CACHE_KEY) || {};
-    const fresh = (id) => cache[id] && Date.now() - cache[id].t < MAX_AGE;
+    const entry = (id) => cache[id] || (cache[id] = { hubs: {} });
+    const known = (id, h, r = route()) => cache[id] && cache[id].hubs[`${r}.${h.key}`];
+    const fresh = (id, h) => {
+      const v = known(id, h);
+      return v && Date.now() - v.t < (h.esiId ? GATE_MAX_AGE : SCOUT_MAX_AGE);
+    };
 
-    // ---- ESI lookups, a couple at a time ----
-    const queue = [];
-    const queued = new Set();
-    const failedAt = new Map();
-    let active = 0;
-
-    // Shortest gate route: the number of jumps, or null if there's none (Pochven, Thera …)
-    function route(from, to) {
+    // ---- lookups, a couple at a time ----
+    function get(url) {
       return new Promise((resolve, reject) => {
         GM_xmlhttpRequest({
           method: 'GET',
-          url: `https://esi.evetech.net/latest/route/${from}/${to}/?flag=shortest`,
+          url,
           timeout: 15000,
           onload: (r) => {
-            if (r.status === 404) return resolve(null);
-            if (r.status !== 200) return reject(new Error(`ESI answered ${r.status}`));
-            try {
-              const list = JSON.parse(r.responseText);
-              return Array.isArray(list) ? resolve(list.length - 1) : reject(new Error('unexpected answer'));
-            } catch (e) { return reject(e); }
+            let body = null;
+            try { body = JSON.parse(r.responseText); } catch (e) { /* not JSON */ }
+            resolve({ status: r.status, body });
           },
           onerror: () => reject(new Error('request failed')),
           ontimeout: () => reject(new Error('request timed out')),
@@ -996,35 +1015,71 @@
       });
     }
 
-    function enqueue(id) {
-      if (queued.has(id) || Date.now() - (failedAt.get(id) || 0) < RETRY_MS) return;
-      queued.add(id);
-      queue.push(id);
+    // EVE-Scout wants system names; ESI has them (kept for good)
+    async function systemName(id) {
+      if (cache[id] && cache[id].name) return cache[id].name;
+      const r = await get(`https://esi.evetech.net/latest/universe/systems/${id}/`);
+      if (r.status !== 200 || !r.body || !r.body.name) throw new Error(`ESI answered ${r.status}`);
+      entry(id).name = r.body.name;
+      return r.body.name;
+    }
+
+    async function lookup(id, h, pref) {
+      if (h.esiId) {
+        // Gate route; the list holds every system on it, both ends included
+        const r = await get(`https://esi.evetech.net/latest/route/${id}/${h.esiId}/?flag=${ROUTES[pref].esi}`);
+        if (r.status === 404) return { jumps: null };
+        if (r.status !== 200 || !Array.isArray(r.body)) throw new Error(`ESI answered ${r.status}`);
+        return { jumps: r.body.length - 1 };
+      }
+      const name = await systemName(id);
+      const r = await get(`https://api.eve-scout.com/v2/public/routes?from=${encodeURIComponent(name)}&to=${h.name}&preference=${ROUTES[pref].scout}`);
+      const route = r.status === 200 && Array.isArray(r.body) ? r.body[0] : null;
+      if (!route || typeof route.jumps !== 'number') throw new Error(`EVE-Scout answered ${r.status}`);
+      // EVE-Scout answers 0 jumps when there's no route (e.g. from Pochven)
+      if (!route.jumps && name !== h.name) return { jumps: null };
+      const path = route.route || [];
+      return { jumps: route.jumps, via: path.length > 1 ? path[path.length - 2].system_name : '' };
+    }
+
+    const queue = [];
+    const queued = new Set();
+    const failedAt = new Map();
+    let active = 0;
+
+    function enqueue(id, h) {
+      const pref = route();
+      const job = `${id}:${pref}.${h.key}`;
+      if (queued.has(job) || Date.now() - (failedAt.get(job) || 0) < RETRY_MS) return;
+      queued.add(job);
+      queue.push([id, h, pref, job]);
       pump();
     }
 
     function pump() {
       while (active < PARALLEL && queue.length) {
-        const id = queue.shift();
+        const [id, h, pref, job] = queue.shift();
         active++;
-        Promise.all(HUBS.map((h) => route(id, h.id)))
-          .then((jumps) => {
-            cache[id] = { t: Date.now() };
-            HUBS.forEach((h, i) => { cache[id][h.key] = jumps[i]; });
+        lookup(id, h, pref)
+          .then((v) => {
+            entry(id).hubs[`${pref}.${h.key}`] = { ...v, t: Date.now() };
             storeSet(CACHE_KEY, cache);
             schedule();
           })
           .catch((e) => {
-            failedAt.set(id, Date.now());
-            console.warn('[Wanderer Tweaks] Route lookup failed for system', id, e.message);
+            failedAt.set(job, Date.now());
+            console.warn(`[Wanderer Tweaks] Route lookup to ${h.name} failed for system`, id, e.message);
           })
           .finally(() => {
             active--;
-            queued.delete(id);
+            queued.delete(job);
             pump();
           });
       }
     }
+
+    // Thera and Turnur routes go stale while the map sits still, so check now and then
+    setInterval(() => { if (settings.hubJumps) schedule(); }, 60 * 1000);
 
     // ---- the chain part: wormhole jumps from Home to each system ----
     function chainDepths() {
@@ -1053,51 +1108,62 @@
     // ---- the boxes ----
     function tick() {
       if (!canRequest()) return;
+      const hubs = HUBS.filter((h) => settings[h.setting]);
       const depths = chainDepths();
       for (const node of document.querySelectorAll('.react-flow__node[data-id]')) {
         const id = node.dataset.id;
-        const card = node.querySelector('[class*="_RootCustomNode_"]');
-        if (!card) continue;
-        let box = card.querySelector(':scope > .wdt-hubs');
+        if (!node.querySelector('[class*="_RootCustomNode_"]')) continue;
+        // On the node's wrapper, as the card clips what's outside it
+        let box = node.querySelector(':scope > .wdt-hubs');
         const isKSpace = /^\d+$/.test(id) && KSPACE.has(nodeClass(node));
-        if (isKSpace && !fresh(id)) enqueue(id);
-        const c = isKSpace ? cache[id] : undefined;
-        if (!c || HUBS.every((h) => c[h.key] == null)) {
+        if (isKSpace) hubs.forEach((h) => { if (!fresh(id, h)) enqueue(id, h); });
+        const shown = isKSpace ? hubs.filter((h) => known(id, h)) : [];
+        if (shown.every((h) => known(id, h).jumps == null)) {
           if (box) box.remove();
           continue;
         }
         const chain = depths.get(id); // undefined: not linked to Home
-        const sig = JSON.stringify([HUBS.map((h) => c[h.key]), chain]);
+        const sig = JSON.stringify([route(), shown.map((h) => [h.key, known(id, h).jumps, known(id, h).via]), chain]);
         if (box && box.dataset.sig === sig) continue;
         if (!box) {
           box = document.createElement('div');
           box.className = 'wdt-hubs';
-          card.appendChild(box);
+          node.appendChild(box);
         }
         box.dataset.sig = sig;
-        box.replaceChildren(...HUBS.map((h) => {
-          const gate = c[h.key];
+        box.replaceChildren(...shown.map((h) => {
+          const { jumps, via } = known(id, h);
+          const total = jumps == null ? null : jumps + (chain || 0);
           const item = document.createElement('span');
-          const total = gate == null ? null : gate + (chain || 0);
           item.className = `wdt-hub wdt-hub-${h.key}${total > FAR ? ' wdt-hub-far' : ''}`;
           item.textContent = total == null ? '–' : String(total);
-          item.dataset.hub = h.name;
-          item.dataset.gate = gate == null ? '' : String(gate);
-          item.dataset.chain = chain == null ? '' : String(chain);
+          Object.assign(item.dataset, {
+            hub: h.name,
+            jumps: jumps == null ? '' : String(jumps),
+            via: via || '',
+            source: h.esiId ? 'gate' : 'scout',
+            route: ROUTES[route()].name,
+            chain: chain == null ? '' : String(chain),
+          });
           return item;
         }));
       }
     }
 
     tooltip.register('.wdt-hub', (item) => {
-      const { hub, gate, chain } = item.dataset;
+      const { hub, jumps, via, source, chain, route: routeName } = item.dataset;
       const lines = [];
-      if (gate === '') lines.push([`No gate route to ${hub}`, 'wdt-tip-id']);
-      else if (chain === '') {
-        lines.push([`${hub}: ${gate} jumps by gate`, 'wdt-tip-id'], ['Not linked to Home on the map', 'wdt-tip-dim']);
+      if (jumps === '') {
+        lines.push([`No route to ${hub}`, 'wdt-tip-id']);
+        if (source === 'scout') lines.push(['None of its current wormholes lead here (EVE-Scout)', 'wdt-tip-dim']);
       } else {
-        lines.push([`${hub}: ${Number(gate) + Number(chain)} jumps from Home`, 'wdt-tip-id']);
-        lines.push([`${gate} by gate + ${chain} through the chain`, 'wdt-tip-dim']);
+        const part = source === 'gate' ? `${jumps} by gate` : `${jumps} to ${hub}${via ? ` via ${via}` : ''} (EVE-Scout)`;
+        if (chain === '') {
+          lines.push([`${hub}: ${jumps} jumps`, 'wdt-tip-id'], [part, 'wdt-tip-dim'], ['Not linked to Home on the map', 'wdt-tip-dim']);
+        } else {
+          lines.push([`${hub}: ${Number(jumps) + Number(chain)} jumps from Home`, 'wdt-tip-id'], [`${part} + ${chain} through the chain`, 'wdt-tip-dim']);
+        }
+        lines.push([`${routeName} route`, 'wdt-tip-dim']);
       }
       const content = document.createElement('div');
       for (const [t, cls] of lines) {
@@ -1111,6 +1177,8 @@
 
     return {
       tick,
+      HUBS,
+      ROUTES,
       stop() { document.querySelectorAll('.wdt-hubs').forEach((b) => b.remove()); },
     };
   })();
@@ -1226,6 +1294,9 @@
       #${PANEL_ID} .wdt-set-foot a { color: var(--primary-color); }
       #${PANEL_ID} .wdt-set-sub { display: flex; flex-direction: column; gap: 8px; }
       #${PANEL_ID} .wdt-set-sub .p-dropdown { min-width: 9rem; }
+      #${PANEL_ID} .wdt-set-subopts { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; margin-bottom: 2px; }
+      #${PANEL_ID} .wdt-set-subopts .p-dropdown { min-width: 9rem; }
+      #${PANEL_ID} .wdt-set-hubs { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
       /* PrimeReact checkbox markup, sized like Wanderer's (WdCheckbox size "m") */
       .wdt-cb { position: relative; display: inline-flex; width: 16px; height: 16px; }
@@ -1257,7 +1328,7 @@
       { key: 'boldSelected', title: 'Highlight selected system' },
       { key: 'edgeStyle', title: 'Tripwire-style connections' },
       { key: 'secHighlight', title: 'Clearer high/low-sec highlight' },
-      { key: 'hubJumps', title: 'Show jumps to Jita and Amarr' },
+      { key: 'hubJumps', title: 'Show jumps from Home', sub: () => hubOptions() },
     ];
     const LEFT_OPTIONS = [
       ['treeLeftNull', 'Null-sec'],
@@ -1387,6 +1458,24 @@
       ]);
     }
 
+    // Show jumps from Home: a checkbox per hub, and the kind of route
+    function hubOptions() {
+      const update = () => { saveSettings(); schedule(); };
+      // Own CSS for the row: Wanderer's stylesheet has only the Tailwind classes it uses
+      // itself, and grid-cols-4 isn't one of them
+      const hubs = el('div', { className: 'wdt-set-hubs' },
+        hubJumps.HUBS.map((h) => smallCheckbox(h.name, !!settings[h.setting], (on) => {
+          settings[h.setting] = on;
+          update();
+        })));
+      const routes = dropdown(
+        Object.entries(hubJumps.ROUTES).map(([key, r]) => [key, r.name]),
+        settings.hubRoute,
+        (key) => { settings.hubRoute = key; update(); },
+      );
+      return [hubs, controlRow('Route:', routes)];
+    }
+
     function buildPanel() {
       if (openList) openList.close();
       const panel = el('div', { id: PANEL_ID, className: 'p-tabview-panel' });
@@ -1417,6 +1506,8 @@
       list.appendChild(sectionHead('Other'));
       for (const f of OTHER_FEATURES) {
         list.appendChild(switchRow(f.title, !!settings[f.key], (on) => setFeature(f.key, on)));
+        // Its options, underneath
+        if (f.sub) list.appendChild(el('div', { className: 'wdt-set-subopts' }, f.sub()));
       }
 
       // ---- Footer: version and link ----
