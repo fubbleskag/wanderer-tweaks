@@ -37,6 +37,7 @@
     treeLeftHigh: false,
     treeLeftLow: false,
     boldSelected: true,
+    edgeStyle: true,
   };
   const STORE_KEY = 'wanderer-tweaks-settings';
 
@@ -834,6 +835,46 @@
   })();
 
   // =====================================================================
+  //  Feature 6: Tripwire-style connections
+  // =====================================================================
+  const edgeStyle = (() => {
+    // Wanderer draws each connection as two paths on the same curve (SolarSystemEdge.tsx):
+    // the back one (wider) shows time left, the front one shows mass. Both sit in React Flow's
+    // <g class="react-flow__edge">, with the state as (hashed) classes. We draw one line
+    // instead: the back path, coloured by mass and dashed by time, with the front one hidden.
+    // Gates and jump bridges keep Wanderer's look.
+    const NOT_GATE = ':not([class*="_Gate_"]):not([class*="_Bridge_"])';
+    const BACK = `.react-flow__edge > [class*="_EdgePathBack_"]${NOT_GATE}`;
+    const FRONT = `[class*="_EdgePathFront_"]${NOT_GATE}`;
+    const withFront = (state) => `.react-flow__edge:has(> ${FRONT}[class*="_${state}_"]) > [class*="_EdgePathBack_"]${NOT_GATE}`;
+    const CSS = `
+      :root {
+        --wdt-edge-normal: #80a5c5;
+        --wdt-edge-half: #ff9f1a;
+        --wdt-edge-verge: #e53935;
+      }
+      ${BACK} {
+        stroke: var(--wdt-edge-normal); stroke-width: 3px;
+        stroke-dasharray: none; stroke-linecap: butt;
+      }
+      ${BACK}[class*="_Tick_"] { stroke-width: 5px; }
+      .react-flow__edge > ${FRONT} { display: none; }
+      /* Mass: colour (also on frigate holes, which Wanderer colours by size instead) */
+      ${withFront('MassHalf')} { stroke: var(--wdt-edge-half); }
+      ${withFront('MassVerge')} { stroke: var(--wdt-edge-verge); }
+      /* Time: dashed under 4h, dotted under 1h */
+      ${BACK}[class*="_time4_"] { stroke-dasharray: 9 6; }
+      ${BACK}[class*="_time1_"] { stroke-dasharray: 0 7; stroke-linecap: round; }
+      ${BACK}[class*="_Hovered_"] { filter: brightness(1.35); }
+    `;
+    let styleEl = null;
+    return {
+      tick() { if (!styleEl) styleEl = addStyle(CSS); },
+      stop() { if (styleEl) { styleEl.remove(); styleEl = null; } },
+    };
+  })();
+
+  // =====================================================================
   //  Toolbar button: redraws the map (shown while Tree layout is on)
   // =====================================================================
   const ui = (() => {
@@ -982,6 +1023,7 @@
       { key: 'unsplashed', title: 'Show unsplashed holes as text' },
       { key: 'selectHome', title: 'Auto-select home on load' },
       { key: 'boldSelected', title: 'Highlight selected system' },
+      { key: 'edgeStyle', title: 'Tripwire-style connections' },
     ];
     const LEFT_OPTIONS = [
       ['treeLeftNull', 'Null-sec'],
@@ -1218,6 +1260,7 @@
       if (key === 'unsplashed') unsplashed.stop();
       if (key === 'selectHome') selectHome.stop();
       if (key === 'boldSelected') boldSelected.stop();
+      if (key === 'edgeStyle') edgeStyle.stop();
     }
     schedule();
   }
@@ -1233,6 +1276,7 @@
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
       if (settings.boldSelected) boldSelected.tick();
+      if (settings.edgeStyle) edgeStyle.tick();
     });
   }
 

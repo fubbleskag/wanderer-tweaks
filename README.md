@@ -10,6 +10,7 @@ Each feature except Redraw map can be switched on or off in the script's setting
 - **Show unsplashed holes as text.** The coloured pills under each system on the map become small labelled boxes, such as `C4`, `H` (high-sec), `L` (low-sec), `N` (null-sec), `T` (Thera), `D` (Drifter), `Z` (Zarzakh) or `?` (class not known yet). A dot in the top-left corner shows mass (gold: half mass, red: verge of collapse). A dot in the top-right shows time (light purple: under 4 hours left, dark purple: end of life). Hover over a box to see the signature ID, temp name, wormhole type, mass and time status, and any description.
 - **Auto-select home on load.** When a map opens, the system with the **Home** status is selected automatically.
 - **Highlight selected system.** The selected system on the map gets a 2px border, so it's easier to spot.
+- **Tripwire-style connections.** Each wormhole connection is one line: orange at half mass, red when critical, dashed under 4 hours left, dotted under 1 hour. Gates and jump bridges look as before.
 - **Redraw map.** A toolbar button that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered by temp name. Exits from Home to null-sec go on Home's left by default; in the settings you can pin any of null-, high- and low-sec to the left. There are two spacing options: **Normal** and **Compact**.
 
 ## Installing

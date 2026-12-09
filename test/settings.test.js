@@ -56,6 +56,7 @@ test('panel layout', async () => {
     'Show unsplashed holes as text',
     'Auto-select home on load',
     'Highlight selected system',
+    'Tripwire-style connections',
     'footer: Wanderer Tweaks v1.0 by fubbleskag - GitHub',
   ]);
   const sub = p.d.querySelector('.wdt-set-sub');

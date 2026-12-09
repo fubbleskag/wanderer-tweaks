@@ -86,4 +86,15 @@ const timeMarker = (c) => `<rect x="4" width="5" height="6" rx="1" fill="${c}"><
 const massMarker = (c) => `<rect x="0" width="5" height="6" rx="1" fill="${c}"></rect>`;
 const unsplashed = (pills) => `<div class="_Unsplashed_abc12"><svg>${pills.join('')}</svg></div>`;
 
-module.exports = { load, fakeFiber, tt, rightBar, topMenu, settingsDialog, pill, timeMarker, massMarker, unsplashed };
+// One connection as React Flow and Wanderer's SolarSystemEdge.tsx draw it: a back path
+// (time and type classes), a front path (mass, frigate and type classes) and a click path.
+// back/front: extra class names, e.g. edge('1', '2', { back: ['time1'], front: ['MassHalf'] })
+const edge = (a, b, { back = [], front = [] } = {}) => {
+  const cls = (names) => names.map((n) => ` _${n}_9xk2p`).join('');
+  return `<g class="react-flow__edge react-flow__edge-floating" aria-label="Edge from ${a} to ${b}">
+    <path id="back_${a}_${b}" class="_EdgePathBack_9xk2p${cls(back)}" d="M0,0"></path>
+    <path id="front_${a}_${b}" class="_EdgePathFront_9xk2p${cls(front)}" d="M0,0"></path>
+    <path id="${a}_${b}" class="_ClickPath_9xk2p" d="M0,0"></path></g>`;
+};
+
+module.exports = { load, fakeFiber, tt, rightBar, topMenu, settingsDialog, pill, timeMarker, massMarker, unsplashed, edge };

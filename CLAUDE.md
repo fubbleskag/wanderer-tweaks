@@ -13,6 +13,7 @@ There is no build step, and the script itself has no dependencies; it's installe
 | `selectHome` | Auto-select home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
 | — | Redraw map (always on) | The toolbar button lays the chain out left-to-right from Home. Siblings are ordered by temp name. Neighbours of Home whose kind is ticked under "Pin to the left:" go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). There's no on/off switch: the button is always there (a saved `treeLayout` from older versions is ignored). |
 | `boldSelected` | Highlight selected system | The selected system's card gets a 2px border instead of 1px, keeping Wanderer's colours. |
+| `edgeStyle` | Tripwire-style connections | Wormhole connections become one line: colour by mass (orange half, red verge), dashed under 4h, dotted under 1h. Gates and bridges unchanged. |
 
 The UI has two parts:
 
@@ -53,6 +54,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 | Temp name in a signature row | `span[class~="text-[12px]"]` inside the Info cell |
 | Right bar (default layout) | No usable class: `RightBarRoot` is an empty SCSS rule, so it never reaches the page. Anchor on `.pi-window-minimize` ("Switch to menu", only used in `RightBar.tsx`). Its nearest ancestor containing `.pi-search` is the bar. In the bar, the search button's outermost wrapper sits in the column that also holds `.pi-hashtag`; the button goes after it. Fallback: the nearest ancestor of the minimize icon containing `.pi-cog` is the bottom group. |
 | Top menu anchor | `nav .pi-search` → its `button` |
+| Connection | `g.react-flow__edge` holding three paths (Wanderer's `SolarSystemEdge.tsx`): `[class*="_EdgePathBack_"]` (wider; time classes `_time1_` under 1h, `_time4_` under 4h), `[class*="_EdgePathFront_"]` (mass classes `_MassHalf_`, `_MassVerge_`, plus `_Frigate_`), `_ClickPath_` (invisible hit area; hover adds `_Hovered_` to the other two). Both visible paths also get `_Gate_`/`_Bridge_` by type and `_Tick_` with thick connections. End squares and badges (lock, `B`, ship size) are HTML in `.react-flow__edgelabel-renderer` |
 | Settings dialog | `.p-dialog` whose `.p-dialog-title` is "Map user settings" (Wanderer's `MapSettings.tsx`) |
 | Its tabs / panels | `.vertical-tabs-container ul.p-tabview-nav > li` (yellow tabs have `color-warn`) / `.p-tabview-panels` (PrimeReact renders only the active panel) |
 
@@ -87,6 +89,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
   - No confirmation and no undo; both were removed on purpose.
 
 - **Settings tab:** adds our own `<li id="wdt-tab">` and `<div id="wdt-panel">` to the dialog's TabView, and never edits Wanderer's tab elements. Which tab is open is stored only on our `<li>` (`p-tabview-selected`). CSS `:has()` on `.vertical-tabs-container` then hides Wanderer's panel and un-highlights its selected tab. A capture click listener on the nav opens ours, and closes it when any other tab is clicked. React would overwrite classes we put on its own elements when it re-renders. The panel is rebuilt each time the tab opens, so it shows current values. Its markup copies Wanderer's own settings (`PrettySwitchbox` rows, the Notification tab's header, option grid and dropdown row) using Tailwind classes that exist in Wanderer's CSS, plus PrimeReact checkbox and dropdown markup, so the theme styles them. Wanderer's settings don't use radio buttons; use a dropdown instead. The dropdown's option list is our own `.p-dropdown-panel` on `<body>`; it closes on choosing, Escape or a click outside. Re-added on every DOM change while the dialog is open.
+- **edgeStyle:** CSS only. Wanderer's two lines (back = time, front = mass) become one: the front path is hidden, and the back path is coloured from the front path's mass classes via `:has()` on the `g`, and dashed from its own time classes (`9 6` under 4h; `0 7` with round caps, i.e. dots, under 1h). Colours are `--wdt-edge-normal/half/verge` on `:root`. Paths with `_Gate_` or `_Bridge_` are excluded. Mass now shows on frigate holes too (Wanderer colours them by size instead; the `S` badge still marks them). Our selectors (class + attributes) outrank Wanderer's, so themes don't affect it.
 - **Tooltip (shared):** one `#wdt-tip` element with a registry of `[selector, build]` pairs, used by the unsplashed boxes and the Redraw button. It can sit above, below or to the left of its target.
 
 ## Pitfalls (learned the hard way)
@@ -135,6 +138,7 @@ Notes:
 - **Home:** after a reload, Home is selected.
 - **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left (and high- or low-sec when ticked), siblings are in temp-name order, and the previous selection (one or several systems) is selected again.
 - **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly.
+- **Connections:** with Tripwire-style connections on, a half-mass hole is orange, a verge hole red, under 4h dashed and under 1h dotted; gates keep Wanderer's look. Turning it off restores Wanderer's two-tone lines.
 - **Selected system:** with Highlight selected system on, the selected card has a thicker border; turning it off restores Wanderer's 1px.
 - **Settings:** open Map user settings, then the Wanderer Tweaks tab. Check Wanderer's previously selected tab is no longer highlighted, and clicking another tab switches back. Toggles apply immediately and survive a reload.
 - **Console:** no uncaught errors. Messages are prefixed `[Wanderer Tweaks]`.
