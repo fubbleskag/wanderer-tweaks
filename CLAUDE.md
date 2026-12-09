@@ -11,7 +11,8 @@ There is no build step, no dependencies and no tests. The script is installed st
 | `sigSort` | Sort signatures by temp name | When the Signatures **Info** column is sorted, rows are ordered by temp name (natural order). Unnamed wormholes come next, then other sites. Unnamed rows stay at the bottom in both directions. |
 | `unsplashed` | Unsplashed holes as text | The coloured pills under systems become labelled boxes (`C4`, `H`, `N`, `?` …) in the same colour. |
 | `selectHome` | Select Home on load | Selects the **Home**-status system when a map loads, or when switching maps. |
-| `treeLayout` | Tree layout | **Redraw map** lays the chain out left-to-right from Home. Siblings are ordered by temp name, and null-sec neighbours of Home go on its left. Two variants: Normal (row spacing 75) and Compact (60). |
+| `treeLayout` | Tree layout | **Redraw map** lays the chain out left-to-right from Home. Siblings are ordered by temp name. Neighbours of Home whose kind is ticked go on its left: `treeLeftNull` (default on), `treeLeftHigh`, `treeLeftLow`. Two variants: Normal (row spacing 75) and Compact (60). |
+| `boldSelected` | Bolder selected system | The selected system's card gets a 2px border instead of 1px, keeping Wanderer's colours. |
 
 The UI has two parts:
 
@@ -74,7 +75,7 @@ The UI has two parts:
 - **treeLayout:**
   - Builds a breadth-first tree from Home.
   - Siblings: temp names first (natural order), then the rest by current y, then x.
-  - Home's neighbours whose class is in `LEFT_OF_HOME` (`['null']`, security ≤ 0.0) are mirrored to the left.
+  - Home's neighbours whose kind is ticked in the settings (`leftOfHome()`: null-sec = security ≤ 0.0, low-sec < 0.5, high-sec ≥ 0.5) are mirrored to the left, centred on Home's row.
   - Each parent is centred on its children. `x = home.x ± depth*180` and `y` comes from the row × siblingStep. Positions snap to the 15-unit grid, and Home stays where it is.
   - Moves call `props.onNodesChange([{type:'position',…}])` and `props.onNodeDragStop(evt, node, [node])`, 120 ms apart. Wanderer saves each one like a manual drag.
   - If the first move doesn't stick, it stops and alerts. Locked and unconnected systems are skipped.
@@ -127,8 +128,9 @@ Notes:
 - **Signatures:** sort Info ascending and descending. Temp names should be in numeric order with unnamed at the bottom, columns aligned and no gaps between rows. Sorting another column should bring back the normal table.
 - **Unsplashed:** labels show under systems; turning the feature off brings back the pills.
 - **Home:** after a reload, Home is selected.
-- **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left, siblings are in temp-name order, and Home is re-selected.
+- **Tree:** test Redraw (Normal and Compact) on a **test map on wanderer.ltd first**, never on the corp map. Check the null-sec exit is on the left (and high- or low-sec when ticked), siblings are in temp-name order, and Home is re-selected.
 - **Button:** the Redraw button appears in the right bar (default) and in the top menu. Switch between them with Wanderer's "Switch to menu" button and check the button moves. Its tooltip appears instantly, and it disappears while Tree layout is off.
+- **Selected system:** with Bolder selected system on, the selected card has a thicker border; turning it off restores Wanderer's 1px.
 - **Settings:** open Map user settings, then the Wanderer Tweaks tab. Check Wanderer's previously selected tab is no longer highlighted, and clicking another tab switches back. Toggles apply immediately and survive a reload.
 - **Console:** no uncaught errors. Messages are prefixed `[Wanderer Tweaks]`.
 

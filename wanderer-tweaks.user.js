@@ -33,6 +33,11 @@
     selectHome: true,
     treeLayout: true,
     treeVariant: 'normal', // 'normal' | 'compact'
+    // Which kinds of system linked directly to Home go on its left in the tree
+    treeLeftNull: true,
+    treeLeftHigh: false,
+    treeLeftLow: false,
+    boldSelected: true,
   };
   const STORE_KEY = 'wanderer-tweaks-settings';
 
@@ -559,7 +564,10 @@
     };
     const GRID = 15;           // Wanderer snaps positions to a 15-unit grid
     const MOVE_DELAY_MS = 120; // pause between moves, so the server keeps up
-    const LEFT_OF_HOME = ['null']; // direct neighbours of Home of these classes go on its left
+    // Direct neighbours of Home of these classes go on its left (chosen in the settings)
+    const leftOfHome = () => [
+      settings.treeLeftNull && 'null', settings.treeLeftHigh && 'high', settings.treeLeftLow && 'low',
+    ].filter(Boolean);
 
     const snap = (v) => Math.round(v / GRID) * GRID;
     let running = false;
@@ -685,8 +693,9 @@
         });
       }
 
-      // Chosen neighbours of Home (e.g. null-sec exits) go on the left
-      const leftIds = children.get(homeId).filter((id) => LEFT_OF_HOME.includes(nodeClass(els.get(id))));
+      // Chosen neighbours of Home (by default null-sec exits) go on the left
+      const leftClasses = leftOfHome();
+      const leftIds = children.get(homeId).filter((id) => leftClasses.includes(nodeClass(els.get(id))));
       children.set(homeId, children.get(homeId).filter((id) => !leftIds.includes(id)));
 
       const rows = new Map();
@@ -798,6 +807,20 @@
     }
 
     return { redraw, isRunning: () => running, LAYOUTS };
+  })();
+
+  // =====================================================================
+  //  Feature 5: bolder border on the selected system
+  // =====================================================================
+  const boldSelected = (() => {
+    // React Flow marks the selected node's wrapper with "selected"; the card inside has a
+    // 1px border in Wanderer's colours, so only its width changes
+    const CSS = '.react-flow__node.selected [class*="_RootCustomNode_"] { border-width: 2px !important; }';
+    let styleEl = null;
+    return {
+      tick() { if (!styleEl) styleEl = addStyle(CSS); },
+      stop() { if (styleEl) { styleEl.remove(); styleEl = null; } },
+    };
   })();
 
   // =====================================================================
@@ -915,10 +938,11 @@
 
       #${PANEL_ID} .wdt-set-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
       #${PANEL_ID} .wdt-set-desc { margin-top: 2px; padding-right: 28px; color: var(--gray-400); font-size: 11px; line-height: 1.35; }
-      #${PANEL_ID} .wdt-set-radios { display: flex; gap: 14px; margin-top: 4px; color: var(--gray-200); font-size: 12px; }
-      #${PANEL_ID} .wdt-set-radios label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-      #${PANEL_ID} .wdt-set-radios input { accent-color: var(--primary-color); cursor: pointer; margin: 0; }
-      #${PANEL_ID} .wdt-set-radios.wdt-off { opacity: 0.4; pointer-events: none; }
+      #${PANEL_ID} .wdt-set-opts { display: flex; gap: 14px; margin-top: 4px; color: var(--gray-200); font-size: 12px; }
+      #${PANEL_ID} .wdt-set-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+      #${PANEL_ID} .wdt-set-opts input { accent-color: var(--primary-color); cursor: pointer; margin: 0; }
+      #${PANEL_ID} .wdt-set-opts.wdt-off { opacity: 0.4; pointer-events: none; }
+      #${PANEL_ID} .wdt-set-opts-label { min-width: 92px; color: var(--gray-400); }
       #${PANEL_ID} .wdt-set-foot {
         margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--surface-border);
         color: var(--gray-400); font-size: 11px;
@@ -957,9 +981,19 @@
       {
         key: 'treeLayout',
         title: 'Tree layout',
-        desc: 'Adds a Redraw map button (tree icon) to the toolbar: arranges the chain as a left-to-right tree from Home, siblings ordered by temp name, null-sec exits on the left.',
-        extra: 'variant',
+        desc: 'Adds a Redraw map button (tree icon) to the toolbar: arranges the chain as a left-to-right tree from Home, siblings ordered by temp name, with the chosen exits on Home\'s left.',
+        extra: 'tree',
       },
+      {
+        key: 'boldSelected',
+        title: 'Bolder selected system',
+        desc: 'Gives the selected system on the map a 2px border, so it stands out more.',
+      },
+    ];
+    const LEFT_OPTIONS = [
+      ['treeLeftNull', 'Null-sec'],
+      ['treeLeftHigh', 'High-sec'],
+      ['treeLeftLow', 'Low-sec'],
     ];
 
     function el(tag, props, children) {
@@ -999,16 +1033,16 @@
       const list = el('div', { className: 'wdt-set-list' });
 
       for (const f of FEATURES) {
-        let radios = null;
+        const subOpts = []; // option rows that only apply while the feature is on
         const row = switchRow(f.title, !!settings[f.key], (on) => {
           setFeature(f.key, on);
-          if (radios) radios.classList.toggle('wdt-off', !on);
+          subOpts.forEach((o) => o.classList.toggle('wdt-off', !on));
         });
         const item = el('div', {}, [row, el('div', { className: 'wdt-set-desc', textContent: f.desc })]);
 
-        if (f.extra === 'variant') {
-          radios = el('div', { className: 'wdt-set-radios' });
-          radios.classList.toggle('wdt-off', !settings[f.key]);
+        if (f.extra === 'tree') {
+          // Spacing: Normal / Compact
+          const spacing = el('div', { className: 'wdt-set-opts' }, [el('span', { className: 'wdt-set-opts-label', textContent: 'Spacing:' })]);
           for (const [key, layout] of Object.entries(tree.LAYOUTS)) {
             const r = el('input', { type: 'radio', name: 'wdt-variant', value: key, checked: settings.treeVariant === key });
             r.addEventListener('change', () => {
@@ -1016,9 +1050,23 @@
               settings.treeVariant = key;
               saveSettings();
             });
-            radios.appendChild(el('label', { title: `${layout.siblingStep} row spacing` }, [r, layout.name]));
+            spacing.appendChild(el('label', { title: `${layout.siblingStep} row spacing` }, [r, layout.name]));
           }
-          item.appendChild(radios);
+          // Which systems linked to Home go on its left
+          const left = el('div', { className: 'wdt-set-opts' }, [el('span', { className: 'wdt-set-opts-label', textContent: 'On Home\'s left:' })]);
+          for (const [key, name] of LEFT_OPTIONS) {
+            const c = el('input', { type: 'checkbox', checked: !!settings[key] });
+            c.addEventListener('change', () => {
+              settings[key] = c.checked;
+              saveSettings();
+            });
+            left.appendChild(el('label', {}, [c, name]));
+          }
+          subOpts.push(spacing, left);
+          subOpts.forEach((o) => {
+            o.classList.toggle('wdt-off', !settings[f.key]);
+            item.appendChild(o);
+          });
         }
         list.appendChild(item);
       }
@@ -1095,6 +1143,7 @@
       if (key === 'sigSort') sigSort.stop();
       if (key === 'unsplashed') unsplashed.stop();
       if (key === 'selectHome') selectHome.stop();
+      if (key === 'boldSelected') boldSelected.stop();
     }
     schedule();
   }
@@ -1109,6 +1158,7 @@
       settingsTab.ensure();
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
+      if (settings.boldSelected) boldSelected.tick();
     });
   }
 

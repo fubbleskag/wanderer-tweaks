@@ -9,7 +9,8 @@ Each feature can be switched on or off in the script's settings. They're all on 
 - **Sort signatures by temp name.** When you sort the Signatures window by the **Info** column, rows are ordered by temp name in natural order (1, 2, 11 …). Unnamed wormholes come next, then other sites.
 - **Unsplashed holes as text.** The coloured pills under each system on the map become small labelled boxes, such as `C4`, `H` (high-sec), `L` (low-sec), `N` (null-sec), `T` (Thera), `D` (Drifter), `Z` (Zarzakh) or `?` (class not known yet). A dot in the top-left corner shows mass (gold: half mass, red: verge of collapse). A dot in the top-right shows time (light purple: under 4 hours left, dark purple: end of life). Hover over a box to see the signature ID, temp name, wormhole type, mass and time status, and any description.
 - **Select Home on load.** When a map opens, the system with the **Home** status is selected automatically.
-- **Tree layout.** Adds a **Redraw map** command that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered by temp name, and null-sec exits go on Home's left. It has two spacing options: **Normal** and **Compact**.
+- **Tree layout.** Adds a **Redraw map** button that arranges the chain as a left-to-right tree starting from Home. Systems connected to the same system are ordered by temp name. Exits from Home to null-sec go on Home's left by default; in the settings you can choose any of null-, high- and low-sec. There are two spacing options: **Normal** and **Compact**.
+- **Bolder selected system.** The selected system on the map gets a 2px border, so it's easier to spot.
 
 ## Installing
 
@@ -93,7 +94,7 @@ The button only appears while **Tree layout** is turned on.
 
 ### Settings
 
-Open Wanderer's **Map user settings** (the cog icon) and choose the **Wanderer Tweaks** tab. There you can turn each feature on or off and choose Normal or Compact spacing for the tree. Changes apply immediately and are remembered.
+Open Wanderer's **Map user settings** (the cog icon) and choose the **Wanderer Tweaks** tab. There you can turn each feature on or off, choose Normal or Compact spacing for the tree, and choose which kinds of system linked to Home go on its left. Changes apply immediately and are remembered.
 
 ## Updates
 
