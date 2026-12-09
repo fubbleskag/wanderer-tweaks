@@ -1330,6 +1330,213 @@
   })();
 
   // =====================================================================
+  //  Widget (proof of concept): a window that moves and resizes like Wanderer's widgets
+  // =====================================================================
+  const pocWidget = (() => {
+    const ID = 'wdt-widget';
+    const MIN = 100;  // smallest width/height, as Wanderer's MIN_WINDOW_SIZE
+    const GAP = 10;   // kept clear of the container's edges, as Wanderer's SNAP_GAP
+    const SNAP = 10;  // how close an edge must come to snap, as Wanderer's SNAP_THRESHOLD
+    const PORTRAIT = 'https://images.evetech.net/characters/93787435/portrait?size=128';
+    // Wanderer's widgets sit in its WindowManager's container (a full-size layer over the map)
+    const CONTAINER = '[class*="_windowContainer_"]';
+    const THEIR_WINDOW = `${CONTAINER} > .drag-handle`;
+
+    addStyle(`
+      #${ID} { position: absolute; user-select: none; pointer-events: initial; }
+      #${ID} .wdt-w-header { height: 28px; min-height: 28px; max-height: 28px; }
+      #${ID} .wdt-w-body { display: flex; align-items: center; justify-content: center; padding: 8px; }
+      #${ID} .wdt-w-body img { width: 128px; height: 128px; flex: none; border-radius: 2px; }
+      /* Corner resize handles, as Wanderer's WindowManager draws them */
+      #${ID} .wdt-w-corner { position: absolute; width: 15px; height: 15px; }
+      #${ID} .wdt-w-corner::after {
+        content: ''; position: relative; display: block; width: 5px; height: 5px; pointer-events: none;
+      }
+      #${ID} .wdt-w-tl { top: -7.5px; left: -7.5px; cursor: nwse-resize; }
+      #${ID} .wdt-w-tr { top: -7.5px; right: -7.5px; cursor: nesw-resize; }
+      #${ID} .wdt-w-bl { bottom: -7.5px; left: -7.5px; cursor: nesw-resize; }
+      #${ID} .wdt-w-br { bottom: -7.5px; right: -7.5px; cursor: nwse-resize; }
+      #${ID} .wdt-w-tl::after { top: 7.5px; left: 7.5px; border-left: 1px solid var(--window-corner); border-top: 1px solid var(--window-corner); }
+      #${ID} .wdt-w-tr::after { top: 7.5px; right: -2.5px; border-right: 1px solid var(--window-corner); border-top: 1px solid var(--window-corner); }
+      #${ID} .wdt-w-bl::after { top: 2.5px; left: 7.5px; border-left: 1px solid var(--window-corner); border-bottom: 1px solid var(--window-corner); }
+      #${ID} .wdt-w-br::after { top: 2.5px; right: -2.5px; border-right: 1px solid var(--window-corner); border-bottom: 1px solid var(--window-corner); }
+    `);
+
+    let win = null; // our window element, kept across re-renders
+
+    // Position and size, saved in the settings: { x, y, w, h }
+    const rect = () => ({ x: 0, y: 0, w: 160, h: 180, ...(settings.pocWidget || {}) });
+
+    // Keep the window inside the container, at least MIN in size
+    function clampRect(r, container) {
+      const cw = container.clientWidth, ch = container.clientHeight;
+      const w = Math.max(MIN, Math.min(r.w, cw - 2 * GAP));
+      const h = Math.max(MIN, Math.min(r.h, ch - 2 * GAP));
+      return {
+        w, h,
+        x: Math.max(GAP, Math.min(r.x, cw - w - GAP)),
+        y: Math.max(GAP, Math.min(r.y, ch - h - GAP)),
+      };
+    }
+
+    // Where the window is now
+    const current = () => ({
+      x: parseFloat(win.style.left) || 0, y: parseFloat(win.style.top) || 0,
+      w: parseFloat(win.style.width) || MIN, h: parseFloat(win.style.height) || MIN,
+    });
+
+    function apply(r) {
+      Object.assign(win.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    }
+
+    function save(r) {
+      settings.pocWidget = r;
+      saveSettings();
+    }
+
+    const theirZ = () => [...document.querySelectorAll(THEIR_WINDOW)].map((w) => Number(w.style.zIndex) || 0);
+
+    // Clicking ours brings it in front of Wanderer's windows
+    function bringToFront() {
+      win.style.zIndex = String(Math.max(0, ...theirZ()) + 1);
+    }
+
+    // Wanderer brings a clicked window to the front by giving it its own highest z-index + 1,
+    // which doesn't know about ours; so after one of theirs is clicked, step ours just below it
+    function onTheirMouseDown(e) {
+      const theirs = e.target.closest && e.target.closest(THEIR_WINDOW);
+      if (!theirs || !win) return;
+      requestAnimationFrame(() => {
+        const z = Number(theirs.style.zIndex) || 0;
+        if (Number(win.style.zIndex) >= z) win.style.zIndex = String(Math.max(0, z - 1));
+      });
+    }
+    document.addEventListener('mousedown', onTheirMouseDown, true);
+
+    // Drag (header) or resize (corner): follow the mouse until it's released
+    function track(e, move) {
+      e.preventDefault();
+      e.stopPropagation();
+      const container = win.parentElement;
+      const start = { mx: e.clientX, my: e.clientY, ...current() };
+      let now = current();
+      const onMove = (ev) => {
+        now = clampRect(move(start, ev.clientX - start.mx, ev.clientY - start.my), container);
+        apply(now);
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove, true);
+        document.removeEventListener('mouseup', onUp, true);
+        save(now);
+      };
+      document.addEventListener('mousemove', onMove, true);
+      document.addEventListener('mouseup', onUp, true);
+    }
+
+    // Snapping to Wanderer's windows, as they snap to each other: an edge that comes within
+    // SNAP of one of theirs either lines up with it or sits GAP away from it
+    const theirRects = () => [...document.querySelectorAll(THEIR_WINDOW)].map((w) => ({
+      x: parseFloat(w.style.left) || 0, y: parseFloat(w.style.top) || 0,
+      w: parseFloat(w.style.width) || 0, h: parseFloat(w.style.height) || 0,
+    }));
+    const TARGETS = {
+      left: (o) => [o.x, o.x + o.w + GAP],
+      right: (o) => [o.x + o.w, o.x - GAP],
+      top: (o) => [o.y, o.y + o.h + GAP],
+      bottom: (o) => [o.y + o.h, o.y - GAP],
+    };
+    // How far the given edge should move to snap (null: nothing close enough)
+    function pull(edge, value, rects) {
+      let best = null;
+      for (const t of rects.flatMap(TARGETS[edge])) {
+        const d = t - value;
+        if (Math.abs(d) < SNAP && (best === null || Math.abs(d) < Math.abs(best))) best = d;
+      }
+      return best;
+    }
+    const nearer = (a, b) => (a === null ? b : b === null || Math.abs(a) <= Math.abs(b) ? a : b);
+
+    // Dragging: move the whole window by the nearest snap on each axis
+    function snapMove(r) {
+      const rects = theirRects();
+      const dx = nearer(pull('left', r.x, rects), pull('right', r.x + r.w, rects));
+      const dy = nearer(pull('top', r.y, rects), pull('bottom', r.y + r.h, rects));
+      return { ...r, x: r.x + (dx || 0), y: r.y + (dy || 0) };
+    }
+
+    // Resizing: snap only the edges being dragged, keeping the minimum size
+    function snapEdges(r, edges) {
+      const rects = theirRects();
+      const out = { ...r };
+      for (const edge of edges) {
+        const right = out.x + out.w, bottom = out.y + out.h;
+        const d = pull(edge, { left: out.x, right, top: out.y, bottom }[edge], rects);
+        if (d === null) continue;
+        if (edge === 'left' && out.w - d >= MIN) { out.x += d; out.w -= d; }
+        if (edge === 'right' && out.w + d >= MIN) out.w += d;
+        if (edge === 'top' && out.h - d >= MIN) { out.y += d; out.h -= d; }
+        if (edge === 'bottom' && out.h + d >= MIN) out.h += d;
+      }
+      return out;
+    }
+
+    const DRAG = (s, dx, dy) => snapMove({ ...s, x: s.x + dx, y: s.y + dy });
+    // For each corner: how the rect changes as the mouse moves by (dx, dy)
+    const RESIZE = {
+      tl: (s, dx, dy) => { const w = Math.max(MIN, s.w - dx), h = Math.max(MIN, s.h - dy); return snapEdges({ x: s.x + s.w - w, y: s.y + s.h - h, w, h }, ['left', 'top']); },
+      tr: (s, dx, dy) => { const h = Math.max(MIN, s.h - dy); return snapEdges({ x: s.x, y: s.y + s.h - h, w: Math.max(MIN, s.w + dx), h }, ['right', 'top']); },
+      bl: (s, dx, dy) => { const w = Math.max(MIN, s.w - dx); return snapEdges({ x: s.x + s.w - w, y: s.y, w, h: Math.max(MIN, s.h + dy) }, ['left', 'bottom']); },
+      br: (s, dx, dy) => snapEdges({ x: s.x, y: s.y, w: Math.max(MIN, s.w + dx), h: Math.max(MIN, s.h + dy) }, ['right', 'bottom']),
+    };
+
+    function build() {
+      const el = (tag, cls, props) => Object.assign(document.createElement(tag), { className: cls }, props || {});
+      win = el('div', '', { id: ID });
+      // Markup copied from Wanderer's Widget component
+      const root = el('div', 'flex flex-col w-full h-full rounded text-gray-200 shadow-lg border border-gray-500 border-opacity-30 bg-opacity-80 bg-neutral-900');
+      const header = el('div', 'wdt-w-header h-7 text-sm flex w-full bg-gray-400 bg-opacity-5 px-2 py-1 border-b border-gray-500 border-opacity-30 cursor-move select-none');
+      const title = el('div', 'flex justify-between items-center w-full');
+      title.append(el('span', '', { textContent: 'Sample widget' }), el('span', 'text-xs text-stone-500', { textContent: 'Wanderer Tweaks' }));
+      header.appendChild(title);
+      const body = el('div', 'wdt-w-body overflow-auto bg-opacity-5 custom-scrollbar');
+      body.style.flexGrow = '1';
+      body.appendChild(el('img', '', { src: PORTRAIT, width: 128, height: 128, alt: 'Character portrait', draggable: false }));
+      root.append(header, body);
+      win.appendChild(root);
+
+      header.addEventListener('mousedown', (e) => { bringToFront(); track(e, DRAG); });
+      for (const corner of Object.keys(RESIZE)) {
+        const handle = el('div', `wdt-w-corner wdt-w-${corner}`);
+        handle.addEventListener('mousedown', (e) => { bringToFront(); track(e, RESIZE[corner]); });
+        win.appendChild(handle);
+      }
+      win.addEventListener('mousedown', bringToFront);
+    }
+
+    // Runs on every DOM change: puts the window in Wanderer's widget layer
+    function ensure() {
+      const container = document.querySelector(CONTAINER);
+      if (!container || !container.clientWidth) return;
+      if (!win) build();
+      if (win.parentElement !== container) {
+        container.appendChild(win);
+        // First time: top centre
+        let r = rect();
+        if (!settings.pocWidget) r = { ...r, x: (container.clientWidth - r.w) / 2, y: GAP };
+        apply(clampRect(r, container));
+        bringToFront();
+      }
+    }
+
+    // Keep it on-screen when the browser window is resized
+    window.addEventListener('resize', () => {
+      if (win && win.parentElement) apply(clampRect(current(), win.parentElement));
+    });
+
+    return { ensure };
+  })();
+
+  // =====================================================================
   //  Toolbar button: redraws the map (shown while Tree layout is on)
   // =====================================================================
   const ui = (() => {
@@ -1748,6 +1955,7 @@
       scheduled = false;
       ui.ensureButton();
       settingsTab.ensure();
+      pocWidget.ensure();
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
       if (settings.autoCenter) autoCenter.tick();
