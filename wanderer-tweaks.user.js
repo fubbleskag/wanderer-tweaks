@@ -76,21 +76,26 @@
     return el;
   }
 
-  function fire(target, type, x, y, buttons) {
-    target.dispatchEvent(
-      new W.MouseEvent(type, {
-        bubbles: true, cancelable: true, view: W,
-        clientX: x, clientY: y, button: 0, buttons,
-      })
-    );
-  }
-
-  function clickNode(nodeEl) {
-    const r = nodeEl.getBoundingClientRect();
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    fire(nodeEl, 'mousedown', x, y, 1);
-    fire(nodeEl, 'mouseup', x, y, 0);
-    fire(nodeEl, 'click', x, y, 0);
+  // Select a map system the way a click does. A plain click selects only this system, so
+  // with force it's clicked even if already selected (to drop any other selection).
+  function selectNode(node, { force = false } = {}) {
+    if (!force && node.classList.contains('selected')) return;
+    const r = node.getBoundingClientRect();
+    const opts = {
+      bubbles: true, cancelable: true, view: W, button: 0,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+    };
+    node.dispatchEvent(new W.PointerEvent('pointerdown', opts));
+    node.dispatchEvent(new W.MouseEvent('mousedown', opts));
+    node.dispatchEvent(new W.PointerEvent('pointerup', opts));
+    node.dispatchEvent(new W.MouseEvent('mouseup', opts));
+    node.dispatchEvent(new W.MouseEvent('click', opts));
+    // Fallback: React Flow nodes can also be selected with Enter while focused
+    setTimeout(() => {
+      if (node.classList.contains('selected') || !node.isConnected) return;
+      node.focus();
+      node.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+    }, 300);
   }
 
   // A DOM element's React fiber (only reachable when running in the page context)
@@ -500,26 +505,6 @@
     let lastPath = null;
     let cancel = null;
 
-    function selectNode(node) {
-      if (node.classList.contains('selected')) return;
-      const r = node.getBoundingClientRect();
-      const opts = {
-        bubbles: true, cancelable: true, view: W, button: 0,
-        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
-      };
-      node.dispatchEvent(new W.PointerEvent('pointerdown', opts));
-      node.dispatchEvent(new W.MouseEvent('mousedown', opts));
-      node.dispatchEvent(new W.PointerEvent('pointerup', opts));
-      node.dispatchEvent(new W.MouseEvent('mouseup', opts));
-      node.dispatchEvent(new W.MouseEvent('click', opts));
-      // Fallback: React Flow nodes can also be selected with Enter while focused
-      setTimeout(() => {
-        if (node.classList.contains('selected') || !node.isConnected) return;
-        node.focus();
-        node.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
-      }, 300);
-    }
-
     function waitForHome() {
       if (cancel) cancel();
       const started = Date.now();
@@ -563,6 +548,7 @@
     };
     const GRID = 15;           // Wanderer snaps positions to a 15-unit grid
     const MOVE_DELAY_MS = 120; // pause between moves, so the server keeps up
+    const RESELECT_DELAY_MS = 300; // after the last move, before re-selecting
     // Direct neighbours of Home of these classes go on its left (chosen in the settings)
     const leftOfHome = () => [
       settings.treeLeftNull && 'null', settings.treeLeftHigh && 'high', settings.treeLeftLow && 'low',
@@ -756,6 +742,26 @@
       return !!now && Math.abs(now.x - t.x) < 1 && Math.abs(now.y - t.y) < 1;
     }
 
+    // Make exactly these systems the selection, as Wanderer does when its server selects
+    // systems: one batch of "select" changes through React Flow's onNodesChange, so React
+    // Flow reports the new selection as usual. (Wanderer alters a lone deselect change, but
+    // passes batches through unchanged.) Falls back to clicking the first one.
+    async function restoreSelection(ids) {
+      const want = new Set(ids);
+      const all = [...nodeEls().keys()];
+      const props = flowProps();
+      if (props && props.onNodesChange && all.length > 1) {
+        props.onNodesChange(all.map((id) => ({ id, type: 'select', selected: want.has(id) })));
+        await sleep(100);
+      }
+      const now = [...document.querySelectorAll('.react-flow__node.selected[data-id]')].map((n) => n.dataset.id);
+      const ok = now.length === want.size && now.every((id) => want.has(id));
+      if (!ok) {
+        const first = nodeEls().get(ids[0]);
+        if (first) selectNode(first, { force: true });
+      }
+    }
+
     async function applyPositions(targets, els) {
       let moved = 0, locked = 0, failed = 0;
       for (const [id, t] of targets) {
@@ -785,12 +791,17 @@
       });
       if (!anyToMove) return;
 
+      // Moving systems can change the selection, so remember every selected system and
+      // select them again afterwards (Home if nothing was selected)
+      const selected = [...document.querySelectorAll('.react-flow__node.selected[data-id]')].map((n) => n.dataset.id);
+      const reselectIds = selected.length ? selected : [plan.homeId];
+
       running = true;
       onBusy(true);
       try {
         const res = await applyPositions(plan.targets, plan.els);
-        const homeEl = nodeEls().get(plan.homeId);
-        if (homeEl) clickNode(homeEl);
+        await sleep(RESELECT_DELAY_MS);
+        await restoreSelection(reselectIds.filter((id) => nodeEls().has(id)));
         const notes = [];
         if (res.locked) notes.push(`${res.locked} locked system(s) were left where they are.`);
         if (plan.orphans) notes.push(`${plan.orphans} system(s) not connected to Home were left alone.`);
