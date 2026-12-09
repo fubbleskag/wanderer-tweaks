@@ -9,11 +9,11 @@ function order(d) {
   return [...b.parentNode.children].map((c) => (c === b ? 'BUTTON' : (c.querySelector('i')?.className || '?').replace(/pi pi-| text-lg/g, '')));
 }
 
-test('right bar: below search; follows layout switches', async () => {
+test('right bar: between the cog and the K-space toggle; follows layout switches', async () => {
   const p = load(`<div id="app">${rightBar()}</div>`);
   const app = p.d.getElementById('app');
   await p.tick();
-  assert.deepEqual(order(p.d), ['search', 'BUTTON', 'hashtag', 'book']);
+  assert.deepEqual(order(p.d), ['cog', 'BUTTON', 'hero-cloud', 'window-minimize']);
   assert.equal(p.d.getElementById('wdt-btn').dataset.mode, 'right');
   assert.equal(p.d.querySelector('#wdt-btn i').className, 'pi pi-sitemap');
 
@@ -24,17 +24,17 @@ test('right bar: below search; follows layout switches', async () => {
 
   app.innerHTML = rightBar();
   await p.tick();
-  assert.deepEqual(order(p.d), ['search', 'BUTTON', 'hashtag', 'book']);
+  assert.deepEqual(order(p.d), ['cog', 'BUTTON', 'hero-cloud', 'window-minimize']);
   assert.equal(p.d.querySelectorAll('#wdt-btn').length, 1);
   await p.tick();
-  assert.deepEqual(order(p.d), ['search', 'BUTTON', 'hashtag', 'book'], 'stays put');
+  assert.deepEqual(order(p.d), ['cog', 'BUTTON', 'hero-cloud', 'window-minimize'], 'stays put');
   p.close();
 });
 
-test('right bar without the top group: above the cog', async () => {
+test('right bar without the top group (no tracking permission): same place', async () => {
   const p = load(rightBar(false));
   await p.tick();
-  assert.deepEqual(order(p.d), ['BUTTON', 'cog', 'hero-cloud', 'window-minimize']);
+  assert.deepEqual(order(p.d), ['cog', 'BUTTON', 'hero-cloud', 'window-minimize']);
   p.close();
 });
 

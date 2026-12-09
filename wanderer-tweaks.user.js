@@ -916,27 +916,18 @@
 
     // Where the button belongs right now: { mode, parent, before }
     function findSlot() {
-      // Right bar. It has no usable class, so find it from its "Switch to menu" icon, which
-      // only the right bar uses.
-      const ancestorWith = (el, sel) => {
-        while (el && el !== document.body && !el.querySelector(sel)) el = el.parentElement;
-        return el && el !== document.body ? el : null;
-      };
+      // Right bar: in its bottom group, between "Map user settings" (the cog) and the K-space
+      // highlight toggle. The bar has no usable class, so find the group from its "Switch to
+      // menu" icon, which only the right bar uses: its nearest ancestor that holds the cog.
       const minimize = document.querySelector('.pi-window-minimize');
-      const bar = minimize && ancestorWith(minimize, '.pi-search');
-      if (bar && visible(bar)) {
-        // Preferred: in the top group, just below the search button. Wanderer only shows
-        // that group to users who can track characters.
-        // The search button's outermost wrapper inside the column of buttons
-        let item = bar.querySelector('.pi-search').closest('button');
-        while (item && item.parentElement && !item.parentElement.querySelector('.pi-hashtag')) item = item.parentElement;
-        if (item && item.parentElement && bar.contains(item.parentElement)) {
-          return { mode: 'right', parent: item.parentElement, before: item.nextSibling };
-        }
+      let group = minimize;
+      while (group && group !== document.body && !group.querySelector('.pi-cog')) group = group.parentElement;
+      if (group && group !== document.body && visible(group)) {
+        // The cog button's outermost wrapper in the group; the button goes after it
+        let item = group.querySelector('.pi-cog');
+        while (item.parentElement !== group) item = item.parentElement;
+        return { mode: 'right', parent: group, before: item.nextSibling };
       }
-      // Fallback: top of the bottom group, just above "Map user settings" (the cog)
-      const group = minimize && ancestorWith(minimize, '.pi-cog');
-      if (group && visible(group)) return { mode: 'right', parent: group, before: group.firstChild };
       // Top menu: just left of the search button
       const search = document.querySelector('nav .pi-search');
       const sb = search && search.closest('button');

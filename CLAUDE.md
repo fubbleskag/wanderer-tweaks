@@ -18,7 +18,7 @@ There is no build step, and the script itself has no dependencies; it's installe
 The UI has two parts:
 
 **Redraw map button.** A toolbar button with the `pi-sitemap` icon. Clicking it runs the tree layout straight away; there's no menu. It's always shown, and has an instant tooltip "Redraw map (Normal)". Wanderer has two toolbar layouts, and the script follows whichever is visible, moving the button when the user switches:
-- **Right bar** (the default; a vertical bar docked right): just below the search button, in the top group. Wanderer only shows that group to users with the track-character permission; without it, the button goes at the top of the bottom group, above the "Map user settings" cog.
+- **Right bar** (the default; a vertical bar docked right): in the bottom group, between the "Map user settings" cog and the K-space highlight toggle (cloud icon). That group is shown to everyone, unlike the top group (track-character permission only).
 - **Top menu**: just left of the search button.
 
 **Settings tab.** A "Wanderer Tweaks" tab in Wanderer's "Map user settings" dialog, inserted above Server Settings. It has two groups, each under a small section header styled like Wanderer's "KILLS" header in the Notification tab:
@@ -52,7 +52,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 | Signatures table | `[data-window-id="system_signatures_window"] table.p-datatable-table` |
 | Sort state | `th[aria-sort]`; column title in `.p-column-title` |
 | Temp name in a signature row | `span[class~="text-[12px]"]` inside the Info cell |
-| Right bar (default layout) | No usable class: `RightBarRoot` is an empty SCSS rule, so it never reaches the page. Anchor on `.pi-window-minimize` ("Switch to menu", only used in `RightBar.tsx`). Its nearest ancestor containing `.pi-search` is the bar. In the bar, the search button's outermost wrapper sits in the column that also holds `.pi-hashtag`; the button goes after it. Fallback: the nearest ancestor of the minimize icon containing `.pi-cog` is the bottom group. |
+| Right bar (default layout) | No usable class: `RightBarRoot` is an empty SCSS rule, so it never reaches the page. Anchor on `.pi-window-minimize` ("Switch to menu", only used in `RightBar.tsx`). Its nearest ancestor containing `.pi-cog` is the bottom group: cog, K-space toggle (`hero-cloud` / `hero-cloud-solid`), minimize, each in a tooltip wrapper. The button goes after the cog's outermost wrapper in that group. |
 | Top menu anchor | `nav .pi-search` → its `button` |
 | Connection | `g.react-flow__edge` holding three paths (Wanderer's `SolarSystemEdge.tsx`): `[class*="_EdgePathBack_"]` (wider; time classes `_time1_` under 1h, `_time4_` under 4h), `[class*="_EdgePathFront_"]` (mass classes `_MassHalf_`, `_MassVerge_`, plus `_Frigate_`), `_ClickPath_` (invisible hit area; hover adds `_Hovered_` to the other two). Both visible paths also get `_Gate_`/`_Bridge_` by type and `_Tick_` with thick connections. End squares and badges (lock, `B`, ship size) are HTML in `.react-flow__edgelabel-renderer` |
 | Settings dialog | `.p-dialog` whose `.p-dialog-title` is "Map user settings" (Wanderer's `MapSettings.tsx`) |

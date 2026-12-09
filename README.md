@@ -35,7 +35,7 @@ Your userscript manager will open an install page. Click **Install**.
 ### 3. Reload Wanderer
 
 Open your Wanderer map, or reload it if it's already open. A **Redraw map button**, a small tree-diagram icon, now appears in Wanderer's toolbar:
-- in the bar on the right of the screen (Wanderer's default), just below the search button
+- in the bar on the right of the screen (Wanderer's default), at the bottom, just below the settings cog
 - or, if you've switched Wanderer to its top menu, next to the search button
 
 If your corp or alliance runs its own Wanderer site, follow the next section first. Otherwise nothing will appear.
