@@ -1,0 +1,11 @@
+{
+  "name": "wanderer-tweaks-tests",
+  "private": true,
+  "description": "Tests for wanderer-tweaks.user.js, run in jsdom",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

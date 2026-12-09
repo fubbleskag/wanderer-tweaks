@@ -2,7 +2,7 @@
 
 A single userscript, `wanderer-tweaks.user.js`, for the Wanderer wormhole mapper (EVE Online). It has four toggleable features and a settings UI. `README.md` is written for end users (corp members); this file is for development.
 
-There is no build step, no dependencies and no tests. The script is installed straight from the raw GitHub URL.
+There is no build step, and the script itself has no dependencies; it's installed straight from the raw GitHub URL. Automated tests live in `test/` (see Development workflow).
 
 ## Features
 
@@ -111,7 +111,8 @@ Notes:
 - Turn off **Allow update** on the tracked copy, so an automatic update from `@updateURL` doesn't replace it with the pushed version.
 - Settings are stored per script install, so they may reset when the script is re-installed.
 - Chromium on this machine is a snap and can't read `/mnt`. For it, serve the folder (`python3 -m http.server`) and install from `http://localhost:8000/wanderer-tweaks.user.js`. That needs a re-install after each change.
-- Logic that doesn't need the live map can be checked without a browser: run the script in jsdom against Wanderer-style markup, with fake `__reactFiber$` objects where React data is needed. This was used for the unsplashed labels and tooltip.
+- **Automated tests:** `cd test && npm install && npm test`. They use Node's built-in test runner and jsdom (the only dependency, in `test/package.json`). Each test loads the script into a jsdom page built from fixtures in `test/helpers.js`, which copy Wanderer's markup: the right bar, the top menu, the settings dialog, unsplashed pills, and a small React Flow map. Fake `__reactFiber$` objects stand in for React data. They cover the unsplashed labels and tooltip, button placement, the settings tab, and the tree layout end to end. Run them after every change, and add or extend a fixture whenever you rely on more of Wanderer's markup. Check new selectors against the live page too: a fixture only proves the script matches *our* copy of the markup.
+  - jsdom quirks the helper works around: no layout (elements are treated as visible with one fixed rect), no `CSS.escape` or `PointerEvent`, and its `pretendToBeVisual` animation frames throw after a page closes. The helper supplies its own animation frames and cancels the script's timers on `close()`. Always call `close()` at the end of a test.
 - Wanderer's source code is public (`wanderer-industries/wanderer` on GitHub; the map UI is under `assets/js/hooks/Mapper/`). Check it to see what the page renders before guessing from the DOM.
 
 ## Releasing
