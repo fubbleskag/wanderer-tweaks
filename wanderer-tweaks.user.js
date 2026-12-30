@@ -703,8 +703,9 @@
   const tree = (() => {
     // Units are map units; a system card is ~130 wide and ~34 tall. Keep to multiples of 15.
     const LAYOUTS = {
-      normal:  { name: 'Normal',  align: 'center', levelStep: 180, siblingStep: 75 },
-      compact: { name: 'Compact', align: 'center', levelStep: 180, siblingStep: 60 },
+      // tight: pack branches by depth (see computeLayout), else every end system has a row
+      normal:  { name: 'Normal',  levelStep: 180, siblingStep: 60, tight: false },
+      compact: { name: 'Compact', levelStep: 180, siblingStep: 60, tight: true },
     };
     const GRID = 15;           // Wanderer snaps positions to a 15-unit grid
     const MOVE_DELAY_MS = 120; // pause between moves, so the server keeps up
@@ -840,41 +841,62 @@
       const leftIds = children.get(homeId).filter((id) => leftClasses.includes(nodeClass(els.get(id))));
       children.set(homeId, children.get(homeId).filter((id) => !leftIds.includes(id)));
 
-      const rows = new Map();
-      const depth = new Map();
-      let nextRow = 0;
-      function place(id, d) {
-        depth.set(id, d);
+      // Rows. Each parent is centred on its first and last child; rows are relative to the
+      // parent. Sibling subtrees are stacked one after another:
+      // - Normal: each starts a row below everything above it, so every end system has a
+      //   row of its own across the whole tree.
+      // - Compact (tight): as close as they can go while keeping one row between systems at
+      //   every depth where both have some (a "tidy tree"), so a short branch tucks in beside
+      //   a long one instead of below all of it.
+      const rel = new Map();
+      // Stacks these subtrees; sets their rows relative to the parent (centred on them) and
+      // returns the contour of all of them: per depth below the parent, [top, bottom] row
+      function packKids(kids) {
+        const acc = [];
+        const at = [];
+        kids.forEach((k, i) => {
+          const c = pack(k);
+          let shift = 0;
+          if (i && layout.tight) {
+            shift = -Infinity;
+            for (let d = 0; d < Math.min(acc.length, c.length); d++) {
+              shift = Math.max(shift, acc[d][1] - c[d][0] + 1);
+            }
+          } else if (i) {
+            shift = Math.max(...acc.map(([, hi]) => hi)) - Math.min(...c.map(([lo]) => lo)) + 1;
+          }
+          at.push(shift);
+          c.forEach(([lo, hi], d) => {
+            acc[d] = acc[d] ? [Math.min(acc[d][0], lo + shift), Math.max(acc[d][1], hi + shift)] : [lo + shift, hi + shift];
+          });
+        });
+        const mid = (at[0] + at[at.length - 1]) / 2;
+        kids.forEach((k, i) => rel.set(k, at[i] - mid));
+        return acc.map(([lo, hi]) => [lo - mid, hi - mid]);
+      }
+      // A system's subtree; returns its contour, with the system itself at row 0
+      function pack(id) {
         const kids = children.get(id);
-        if (!kids.length) return rows.set(id, nextRow++);
-        kids.forEach((k) => place(k, d + 1));
-        const first = rows.get(kids[0]);
-        const last = rows.get(kids[kids.length - 1]);
-        rows.set(id, layout.align === 'center' ? (first + last) / 2 : first);
+        return kids.length ? [[0, 0], ...packKids(kids)] : [[0, 0]];
+      }
+      // Absolute positions, from Home's spot: side is +1 (right) or -1 (left)
+      const targets = new Map();
+      function place(id, d, row, side) {
+        targets.set(id, {
+          x: snap(homePos.x + side * d * layout.levelStep),
+          y: snap(homePos.y + row * layout.siblingStep),
+        });
+        for (const k of children.get(id)) place(k, d + 1, row + rel.get(k), side);
       }
 
       // Right-hand tree, anchored on Home's current spot (Home is usually locked)
-      place(homeId, 0);
-      const homeRow = rows.get(homeId);
-      const targets = new Map();
-      for (const id of rows.keys()) {
-        const level = depth.get(id) * layout.levelStep;
-        const across = (rows.get(id) - homeRow) * layout.siblingStep;
-        targets.set(id, { x: snap(homePos.x + level), y: snap(homePos.y + across) });
-      }
+      pack(homeId);
+      place(homeId, 0, 0, 1);
 
       // Left-hand side: same shape, mirrored, centred on Home's row
       if (leftIds.length) {
-        rows.clear();
-        depth.clear();
-        nextRow = 0;
-        leftIds.forEach((id) => place(id, 1));
-        const mid = (rows.get(leftIds[0]) + rows.get(leftIds[leftIds.length - 1])) / 2;
-        for (const id of rows.keys()) {
-          const level = depth.get(id) * layout.levelStep;
-          const across = (rows.get(id) - mid) * layout.siblingStep;
-          targets.set(id, { x: snap(homePos.x - level), y: snap(homePos.y + across) });
-        }
+        packKids(leftIds);
+        leftIds.forEach((id) => place(id, 1, rel.get(id), -1));
       }
 
       const orphans = [...els.keys()].filter((id) => !seen.has(id)).length;

@@ -8,18 +8,19 @@ const SYSTEMS = [ // [id, class title, temp name]
 ];
 const HOME = '1';
 
-function mapHtml(systems = SYSTEMS) {
+// links: [from, to] pairs (default: Home to every other system)
+function mapHtml(systems = SYSTEMS, links = systems.slice(1).map(([id]) => [HOME, id])) {
   const nodes = systems.map(([id, cls], i) => `<div class="react-flow__node nopan" data-id="${id}" style="transform: translate(${i * 40}px, ${i * 30}px)">
     <div class="_RootCustomNode_x1">${id === HOME ? '<span class="_eve-system-status-home_x1"></span>' : ''}<span class="_classTitle_x1">${cls}</span><span class="_classSystemName_x1">S${id}</span></div></div>`).join('');
-  const edges = systems.slice(1).map(([id]) => `<div class="react-flow__edge" aria-label="Edge from ${HOME} to ${id}"></div>`).join('');
+  const edges = links.map(([a, b]) => `<div class="react-flow__edge" aria-label="Edge from ${a} to ${b}"></div>`).join('');
   return `<div class="react-flow">${nodes}${edges}</div>${topMenu()}`;
 }
 
 // Redraw with these settings, with the systems in `selectedIds` selected first.
 // `selectChanges: false` makes the map ignore "select" changes (to test the fallback).
-// Returns { pos: { classTitle: [x, y] }, selected: [classTitle, ...] }
-async function redraw(settings, selectedIds = [], { selectChanges = true, systems = SYSTEMS } = {}) {
-  const p = load(mapHtml(systems), { settings });
+// Returns { pos: { classTitle: [x, y] }, byId: { id: [x, y] }, selected: [classTitle, ...] }
+async function redraw(settings, selectedIds = [], { selectChanges = true, systems = SYSTEMS, links } = {}) {
+  const p = load(mapHtml(systems, links), { settings });
   const node = (id) => p.d.querySelector(`.react-flow__node[data-id="${id}"]`);
   const allNodes = () => [...p.d.querySelectorAll('.react-flow__node')];
   // Like React Flow, a click selects only that system
@@ -40,34 +41,60 @@ async function redraw(settings, selectedIds = [], { selectChanges = true, system
   p.d.getElementById('wdt-btn').click();
   await p.tick(1500); // 120 ms between moves, then a pause before re-selecting
   const pos = {};
+  const byId = {};
   for (const [id, cls] of systems) {
     const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(node(id).style.transform);
-    pos[cls] = [Number(m[1]), Number(m[2])];
+    pos[cls] = byId[id] = [Number(m[1]), Number(m[2])];
   }
   const cls = (id) => systems.find(([i]) => i === id)[1];
   const selected = allNodes().filter((n) => n.classList.contains('selected')).map((n) => cls(n.dataset.id));
   assert.deepEqual(p.alerts, []);
   p.close();
-  return { pos, selected };
+  return { pos, byId, selected };
 }
 
 test('default: null-sec pinned left; named holes first, in temp-name order', async () => {
   assert.deepEqual((await redraw({})).pos, {
     C3: [0, 0], // Home stays put
-    C5: [180, -105], C4: [180, -30], '0.8': [180, 45], '0.3': [180, 120], // temp 1, temp 2, then unnamed
+    C5: [180, -90], C4: [180, -30], '0.8': [180, 30], '0.3': [180, 90], // temp 1, temp 2, then unnamed
     '-0.2': [-180, 0],
+  });
+});
+
+// Home → 1 → 11 → 111 (two children), 112, 113; Home → 2 → one unnamed C2
+const DEEP = [
+  ['1', 'C3', ''], ['2', 'C5', '1'], ['3', 'C4', '2'], ['4', 'C2', '11'], ['5', 'C1', '111'],
+  ['6', 'C1', '112'], ['7', 'C1', '113'], ['8', 'C2', ''], ['9', 'C3', '1111'], ['10', 'C3', '1112'],
+];
+const DEEP_LINKS = [['1', '2'], ['1', '3'], ['2', '4'], ['4', '5'], ['4', '6'], ['4', '7'], ['3', '8'], ['5', '9'], ['5', '10']];
+
+test('Normal: every end system has a row of its own', async () => {
+  const { byId } = await redraw({}, [], { systems: DEEP, links: DEEP_LINKS });
+  const ends = ['9', '10', '6', '7', '8'].map((id) => byId[id][1]);
+  assert.deepEqual(ends.slice(1).map((y, i) => y - ends[i]), [60, 60, 60, 60], 'top to bottom, 60 apart');
+});
+
+test('Compact: short branches tuck in beside long ones', async () => {
+  const { byId } = await redraw({ treeVariant: 'compact' }, [], { systems: DEEP, links: DEEP_LINKS });
+  // Rows (×60): 2 and 11 at -½, 111 at -1½ with its children at -2 and -1, 112 at -½ (one
+  // row below 111, not below 1112), 113 at ½; 2 and its C2 at ½, right below 1 and 11
+  // rather than below 113
+  assert.deepEqual(byId, {
+    1: [0, 0],
+    2: [180, -30], 4: [360, -30], 5: [540, -90], 6: [540, -30], 7: [540, 30], 9: [720, -120], 10: [720, -60],
+    3: [180, 30], 8: [360, 30],
   });
 });
 
 test('null- and high-sec pinned left, centred on Home', async () => {
   assert.deepEqual((await redraw({ treeLeftHigh: true })).pos, {
     C3: [0, 0],
-    C5: [180, -75], C4: [180, 0], '0.3': [180, 75],
-    '0.8': [-180, -30], '-0.2': [-180, 45], // high-sec above null-sec
+    C5: [180, -60], C4: [180, 0], '0.3': [180, 60],
+    '0.8': [-180, -30], '-0.2': [-180, 30], // high-sec above null-sec
   });
 });
 
-test('nothing pinned: everything on the right; Compact spacing', async () => {
+test('nothing pinned: everything on the right; rows 60 apart in Compact too', async () => {
   const { pos } = await redraw({ treeLeftNull: false, treeVariant: 'compact' });
   assert.ok(Object.entries(pos).every(([cls, [x]]) => cls === 'C3' || x === 180));
   const ys = Object.values(pos).filter(([x]) => x === 180).map(([, y]) => y).sort((a, b) => a - b);
