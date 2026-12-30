@@ -34,6 +34,7 @@
     sigSort: true,
     unsplashed: true,
     selectHome: true,
+    autoCenter: true,
     treeVariant: 'normal', // 'normal' | 'compact'
     // Which kinds of system linked directly to Home go on its left in the tree
     treeLeftNull: true,
@@ -570,6 +571,129 @@
 
     return {
       stop: () => cancel && cancel(),
+    };
+  })();
+
+  // =====================================================================
+  //  Feature: centre the map on the current system when it changes
+  // =====================================================================
+  const autoCenter = (() => {
+    const PAN_MS = 800;      // length of the pan
+    const WAIT_MS = 30000;   // how long to wait for a new system to appear on the map
+    let last = null;         // the system the character was last seen in
+    let lastPath = null;
+    let pending = null;      // { id, since }: a system to centre once it's on the map
+
+    // Wanderer's map data (MapRootProvider's context: characters with their location, the
+    // main and the following character). The map's own context has the same keys but never
+    // gets main/following, so take the outermost match.
+    function mapData() {
+      let found = null;
+      for (let f = fiberOf(document.querySelector('.react-flow')); f; f = f.return) {
+        const v = f.memoizedProps && f.memoizedProps.value;
+        const d = v && v.data;
+        if (d && Array.isArray(d.characters) && 'followingCharacterEveId' in d) found = d;
+      }
+      return found;
+    }
+
+    // The system of the character Wanderer follows (else the main character). Without the
+    // React data: the one system showing your own characters, if there is just one.
+    function currentSystem() {
+      const d = mapData();
+      const who = d && (d.followingCharacterEveId || d.mainCharacterEveId);
+      if (who) {
+        const c = d.characters.find((x) => String(x.eve_id) === String(who));
+        const id = c && c.location && c.location.solar_system_id;
+        return id ? String(id) : null;
+      }
+      const mine = document.querySelectorAll('.react-flow__node:has([class*="_hasUserCharacters_"])');
+      return mine.length === 1 ? mine[0].dataset.id : null;
+    }
+
+    // React Flow's store (zustand), from a context provider above the map's panes
+    function flowStore() {
+      const start = document.querySelector('.react-flow__renderer, .react-flow__node');
+      for (let f = fiberOf(start); f; f = f.return) {
+        const v = f.memoizedProps && f.memoizedProps.value;
+        if (v && typeof v.getState === 'function') {
+          const s = v.getState();
+          if (s && s.d3Zoom && s.d3Selection) return s;
+        }
+      }
+      return null;
+    }
+
+    // Pan (keeping the zoom) so the system's card is in the middle of the map, like React
+    // Flow's setCenter. Returns false if it can't yet.
+    function center(id) {
+      const el = document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+      if (!el || document.querySelector('.react-flow__node.dragging')) return false;
+      const s = flowStore();
+      const now = s && s.d3Selection.node() && s.d3Selection.node().__zoom;
+      if (!now) return false;
+      const n = s.nodeInternals && s.nodeInternals.get(id);
+      let pos = n && (n.positionAbsolute || n.position);
+      if (!pos) {
+        const m = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform || '');
+        if (!m) return false;
+        pos = { x: parseFloat(m[1]), y: parseFloat(m[2]) };
+      }
+      const w = (n && n.width) || el.offsetWidth || 130;
+      const h = (n && n.height) || el.offsetHeight || 34;
+      const viewW = s.width || s.d3Selection.node().clientWidth;
+      const viewH = s.height || s.d3Selection.node().clientHeight;
+      const k = now.k;
+      const dx = viewW / 2 - (pos.x + w / 2) * k - now.x;
+      const dy = viewH / 2 - (pos.y + h / 2) * k - now.y;
+      // translate() is in map units and keeps the transform a real d3 ZoomTransform
+      const next = now.translate(dx / k, dy / k);
+      const target = typeof s.d3Selection.transition === 'function'
+        ? s.d3Selection.transition().duration(PAN_MS) : s.d3Selection;
+      s.d3Zoom.transform(target, next);
+      // React Flow only reports the end of a pan made by the user, and Wanderer saves the
+      // view only then: on its next settings change it would jump back to the saved view.
+      // So report it ourselves once the pan is done, with wherever the map is by then.
+      setTimeout(() => saveView(s), PAN_MS + 50);
+      return true;
+    }
+
+    // Hand the current view to the map's onMoveEnd, as React Flow does after a drag or zoom
+    function saveView(s) {
+      const t = s.d3Selection.node() && s.d3Selection.node().__zoom;
+      if (!t) return;
+      for (let f = fiberOf(document.querySelector('.react-flow')); f; f = f.return) {
+        const p = f.memoizedProps;
+        if (p && typeof f.type !== 'string' && typeof p.onMoveEnd === 'function') {
+          p.onMoveEnd(null, { x: t.x, y: t.y, zoom: t.k });
+          return;
+        }
+      }
+    }
+
+    function tick() {
+      if (location.pathname !== lastPath) {
+        lastPath = location.pathname;
+        last = null;
+        pending = null;
+      }
+      const cur = currentSystem();
+      // The first system seen is only remembered: centre on changes, not on load
+      if (cur && cur !== last) {
+        if (last) pending = { id: cur, since: Date.now() };
+        last = cur;
+      }
+      if (!pending) return;
+      if (Date.now() - pending.since > WAIT_MS) pending = null;
+      else if (center(pending.id)) pending = null;
+    }
+
+    // A jump doesn't always change the page (e.g. into a system not on the map yet)
+    setInterval(() => { if (settings.autoCenter) tick(); }, 1000);
+
+    return {
+      tick,
+      stop: () => { last = null; pending = null; },
     };
   })();
 
@@ -1325,6 +1449,7 @@
       { key: 'sigSort', title: 'Sort info column by temp name' },
       { key: 'unsplashed', title: 'Show unsplashed holes as text' },
       { key: 'selectHome', title: 'Auto-select home on load' },
+      { key: 'autoCenter', title: 'Center map on current system' },
       { key: 'boldSelected', title: 'Highlight selected system' },
       { key: 'edgeStyle', title: 'Tripwire-style connections' },
       { key: 'secHighlight', title: 'Clearer high/low-sec highlight' },
@@ -1584,6 +1709,7 @@
       if (key === 'sigSort') sigSort.stop();
       if (key === 'unsplashed') unsplashed.stop();
       if (key === 'selectHome') selectHome.stop();
+      if (key === 'autoCenter') autoCenter.stop();
       if (key === 'boldSelected') boldSelected.stop();
       if (key === 'edgeStyle') edgeStyle.stop();
       if (key === 'secHighlight') secHighlight.stop();
@@ -1602,6 +1728,7 @@
       settingsTab.ensure();
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
+      if (settings.autoCenter) autoCenter.tick();
       if (settings.boldSelected) boldSelected.tick();
       if (settings.edgeStyle) edgeStyle.tick();
       if (settings.secHighlight) secHighlight.tick();
