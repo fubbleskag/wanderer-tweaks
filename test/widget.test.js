@@ -1,13 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./helpers');
+const { load, settingsDialog } = require('./helpers');
 
 // Wanderer's widget layer (WindowManager.tsx) with one of its windows at z-index 3
 const layer = () => '<div class="_windowContainer_k3j2a"><div class="drag-handle _window_k3j2a" style="z-index: 3; left: 10px; top: 300px; width: 300px; height: 200px"><div data-window-id="x">theirs</div></div></div>';
 
-// jsdom has no layout, so give the layer a size
-async function page(opts) {
-  const p = load(`<div id="host">${layer()}</div>`, opts);
+// jsdom has no layout, so give the layer a size. extra: more markup, e.g. a dialog
+async function page(opts, extra = '') {
+  const p = load(`<div id="host">${layer()}</div>${extra}`, opts);
   const sized = (c) => Object.defineProperties(c, { clientWidth: { value: 1000 }, clientHeight: { value: 600 } });
   sized(p.d.querySelector('[class*="_windowContainer_"]'));
   p.sized = sized;
@@ -19,14 +19,14 @@ async function page(opts) {
   return p;
 }
 
-test('appears in the widget layer, top centre, with a header and the portrait', async () => {
+test('appears in the widget layer, top centre, with its title and the portrait', async () => {
   const p = await page();
   assert.ok(p.win().parentElement.matches('[class*="_windowContainer_"]'));
   assert.deepEqual(p.box(), [420, 10, 160, 180]); // (1000 - 160) / 2
-  assert.equal(p.win().querySelector('.wdt-w-header').textContent, 'Sample widget' + 'Wanderer Tweaks');
+  assert.equal(p.win().querySelector('.wdt-w-header').textContent, 'Glorious Leader');
   const img = p.win().querySelector('img');
-  assert.equal(img.src, 'https://images.evetech.net/characters/93787435/portrait?size=128');
-  assert.deepEqual([img.width, img.height], [128, 128]);
+  assert.equal(img.src, 'https://images.evetech.net/characters/93787435/portrait?size=512');
+  assert.equal(img.alt, 'Glorious Leader');
   assert.equal(p.win().querySelectorAll('.wdt-w-corner').length, 4);
   p.close();
 });
@@ -42,16 +42,16 @@ test('drag by the header, kept inside the layer, and saved', async () => {
   p.close();
 });
 
-test('resize from the corners, never below 100px', async () => {
+test('resize from the corners, never below 128px', async () => {
   const p = await page();
   const corner = (c) => p.win().querySelector(`.wdt-w-${c}`);
   p.drag(corner('br'), 40, 20);
   assert.deepEqual(p.box(), [420, 10, 200, 200]);
   p.drag(corner('tl'), 500, 500);
-  assert.deepEqual(p.box(), [520, 110, 100, 100], 'minimum size; the opposite corner stays put');
+  assert.deepEqual(p.box(), [492, 82, 128, 128], 'minimum size; the opposite corner stays put');
   p.drag(corner('bl'), -50, 30);
-  assert.deepEqual(p.box(), [470, 110, 150, 130]);
-  assert.deepEqual(p.saved().pocWidget, { x: 470, y: 110, w: 150, h: 130 });
+  assert.deepEqual(p.box(), [442, 82, 178, 158]);
+  assert.deepEqual(p.saved().pocWidget, { x: 442, y: 82, w: 178, h: 158 });
   p.close();
 });
 
@@ -111,5 +111,34 @@ test("resizing snaps the dragged edges to Wanderer's windows", async () => {
   const corner = (c) => p.win().querySelector(`.wdt-w-${c}`);
   p.drag(corner('br'), 106, 76);
   assert.deepEqual(p.box(), [10, 10, 300, 280], 'right lines up with theirs (316 → 310), bottom 10px above (286 → 290)');
+  p.close();
+});
+
+test('fills its area with the portrait, keeping its shape', async () => {
+  const p = await page();
+  // (jsdom's CSS parser drops object-fit, so read our stylesheet's text)
+  const css = [...p.d.querySelectorAll('style')].map((st) => st.textContent).join('\n');
+  const rule = /#wdt-widget \.wdt-w-body img \{([^}]*)\}/.exec(css)[1];
+  assert.match(rule, /width: 100%; height: 100%; object-fit: contain;/);
+  p.close();
+});
+
+test('the setting removes and brings back the window, where it was', async () => {
+  const off = await page({ settings: { leaderWidget: false } });
+  assert.equal(off.win(), null, 'not shown when turned off');
+  off.close();
+
+  const p = await page({ settings: { pocWidget: { x: 50, y: 60, w: 200, h: 220 } } }, settingsDialog());
+  p.d.querySelector('#wdt-tab a').click();
+  const toggle = () => [...p.d.querySelectorAll('#wdt-panel label.grid')]
+    .find((l) => /Praise Habibi/.test(l.textContent)).querySelector('input').click();
+  toggle();
+  await p.tick();
+  assert.equal(p.saved().leaderWidget, false);
+  assert.equal(p.win(), null, 'removed');
+  toggle();
+  await p.tick();
+  assert.equal(p.saved().leaderWidget, true);
+  assert.deepEqual(p.box(), [50, 60, 200, 220], 'back where it was');
   p.close();
 });

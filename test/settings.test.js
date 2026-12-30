@@ -56,6 +56,7 @@ test('panel layout', async () => {
     'Show unsplashed holes as text',
     'Auto-select home on load',
     'Center map on current system',
+    'Praise Habibi',
     'Highlight selected system',
     'Tripwire-style connections',
     'Clearer high/low-sec highlight',

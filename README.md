@@ -11,6 +11,7 @@ A userscript that adds a few quality-of-life features to the [Wanderer](https://
 - **Sort info column by temp name.** Sorting the Signatures window by **Info** puts temp names in order (1, 2, 11 …).
 - **Auto-select home on load.** The **Home** system is selected when a map opens.
 - **Center map on current system.** When you jump, the map pans to the system you're now in.
+- **Praise Habibi.** A Glorious Leader window among Wanderer's own, showing their portrait.
 - **Highlight selected system.** The selected system gets a thicker border, so it's easier to spot.
 - **Clearer high/low-sec highlight.** High- and low-sec systems get a coloured bar and tint instead of the faint faction picture.
 
@@ -159,6 +160,10 @@ When a map opens, or you switch to another map, the system with the **Home** sta
 When your character jumps, the map pans so the system you're now in is in the middle. The zoom stays as it is. It follows the character you chose under **Following character** in Wanderer's Track & Follow settings, or your main character if you follow no one. Your character has to be tracked on the map.
 
 It doesn't move the map when the page loads, only when your character changes system. If the new system isn't on the map yet, it waits up to 30 seconds for it to be added.
+
+### Praise Habibi
+
+A **Glorious Leader** window showing their portrait. It sits among Wanderer's own windows over the map and works like them: drag it by its title bar, resize it from its corners (down to 128 × 128), and it snaps to Wanderer's windows. It remembers where you put it.
 
 ### Highlight selected system
 

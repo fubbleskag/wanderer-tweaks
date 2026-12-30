@@ -35,6 +35,7 @@
     unsplashed: true,
     selectHome: true,
     autoCenter: true,
+    leaderWidget: true,
     treeVariant: 'normal', // 'normal' | 'compact'
     // Which kinds of system linked directly to Home go on its left in the tree
     treeLeftNull: true,
@@ -1334,10 +1335,10 @@
   // =====================================================================
   const pocWidget = (() => {
     const ID = 'wdt-widget';
-    const MIN = 100;  // smallest width/height, as Wanderer's MIN_WINDOW_SIZE
+    const MIN = 128;  // smallest width/height (Wanderer's own windows: MIN_WINDOW_SIZE, 100)
     const GAP = 10;   // kept clear of the container's edges, as Wanderer's SNAP_GAP
     const SNAP = 10;  // how close an edge must come to snap, as Wanderer's SNAP_THRESHOLD
-    const PORTRAIT = 'https://images.evetech.net/characters/93787435/portrait?size=128';
+    const PORTRAIT = 'https://images.evetech.net/characters/93787435/portrait?size=512';
     // Wanderer's widgets sit in its WindowManager's container (a full-size layer over the map)
     const CONTAINER = '[class*="_windowContainer_"]';
     const THEIR_WINDOW = `${CONTAINER} > .drag-handle`;
@@ -1345,8 +1346,9 @@
     addStyle(`
       #${ID} { position: absolute; user-select: none; pointer-events: initial; }
       #${ID} .wdt-w-header { height: 28px; min-height: 28px; max-height: 28px; }
-      #${ID} .wdt-w-body { display: flex; align-items: center; justify-content: center; padding: 8px; }
-      #${ID} .wdt-w-body img { width: 128px; height: 128px; flex: none; border-radius: 2px; }
+      #${ID} .wdt-w-body { display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
+      /* Fills the area, keeping the portrait's shape */
+      #${ID} .wdt-w-body img { width: 100%; height: 100%; object-fit: contain; }
       /* Corner resize handles, as Wanderer's WindowManager draws them */
       #${ID} .wdt-w-corner { position: absolute; width: 15px; height: 15px; }
       #${ID} .wdt-w-corner::after {
@@ -1496,11 +1498,11 @@
       const root = el('div', 'flex flex-col w-full h-full rounded text-gray-200 shadow-lg border border-gray-500 border-opacity-30 bg-opacity-80 bg-neutral-900');
       const header = el('div', 'wdt-w-header h-7 text-sm flex w-full bg-gray-400 bg-opacity-5 px-2 py-1 border-b border-gray-500 border-opacity-30 cursor-move select-none');
       const title = el('div', 'flex justify-between items-center w-full');
-      title.append(el('span', '', { textContent: 'Sample widget' }), el('span', 'text-xs text-stone-500', { textContent: 'Wanderer Tweaks' }));
+      title.append(el('span', '', { textContent: 'Glorious Leader' }));
       header.appendChild(title);
-      const body = el('div', 'wdt-w-body overflow-auto bg-opacity-5 custom-scrollbar');
+      const body = el('div', 'wdt-w-body bg-opacity-5');
       body.style.flexGrow = '1';
-      body.appendChild(el('img', '', { src: PORTRAIT, width: 128, height: 128, alt: 'Character portrait', draggable: false }));
+      body.appendChild(el('img', '', { src: PORTRAIT, alt: 'Glorious Leader', draggable: false }));
       root.append(header, body);
       win.appendChild(root);
 
@@ -1533,7 +1535,10 @@
       if (win && win.parentElement) apply(clampRect(current(), win.parentElement));
     });
 
-    return { ensure };
+    return {
+      ensure,
+      stop: () => { if (win) win.remove(); },
+    };
   })();
 
   // =====================================================================
@@ -1679,6 +1684,7 @@
       { key: 'unsplashed', title: 'Show unsplashed holes as text' },
       { key: 'selectHome', title: 'Auto-select home on load' },
       { key: 'autoCenter', title: 'Center map on current system' },
+      { key: 'leaderWidget', title: 'Praise Habibi' },
       { key: 'boldSelected', title: 'Highlight selected system' },
       { key: 'edgeStyle', title: 'Tripwire-style connections' },
       { key: 'secHighlight', title: 'Clearer high/low-sec highlight' },
@@ -1939,6 +1945,7 @@
       if (key === 'unsplashed') unsplashed.stop();
       if (key === 'selectHome') selectHome.stop();
       if (key === 'autoCenter') autoCenter.stop();
+      if (key === 'leaderWidget') pocWidget.stop();
       if (key === 'boldSelected') boldSelected.stop();
       if (key === 'edgeStyle') edgeStyle.stop();
       if (key === 'secHighlight') secHighlight.stop();
@@ -1955,7 +1962,7 @@
       scheduled = false;
       ui.ensureButton();
       settingsTab.ensure();
-      pocWidget.ensure();
+      if (settings.leaderWidget) pocWidget.ensure();
       if (settings.sigSort) sigSort.tick();
       if (settings.unsplashed) unsplashed.tick();
       if (settings.autoCenter) autoCenter.tick();
