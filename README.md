@@ -177,7 +177,7 @@ When Wanderer's own **Highlight Low/High-security systems** setting is on, high-
 
 Open Wanderer's **Map user settings** (the cog icon) and choose the **Wanderer Tweaks** tab. Changes apply immediately and are remembered.
 
-- **Redraw map:** choose **Normal** spacing (every system at the end of a branch gets a row of its own) or **Compact** (short branches tuck in beside long ones, leaving fewer gaps), and which kinds of system linked to Home are pinned to its left.
+- **Redraw map:** choose **Normal** spacing (every system at the end of a branch gets a row of its own), **Loose** (the same, with more room between rows) or **Compact** (short branches tuck in beside long ones, leaving fewer gaps), and which kinds of system linked to Home are pinned to its left.
 - **Other:** turn each feature on or off, and for Show jumps from Home, pick the hubs and the route.
 
 Every feature starts switched on. Turnur, and pinning high- and low-sec to the left, start switched off.

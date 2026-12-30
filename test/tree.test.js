@@ -74,15 +74,32 @@ test('Normal: every end system has a row of its own', async () => {
   assert.deepEqual(ends.slice(1).map((y, i) => y - ends[i]), [60, 60, 60, 60], 'top to bottom, 60 apart');
 });
 
+test('Loose: a row of its own per end system, 75 apart', async () => {
+  const { byId } = await redraw({ treeVariant: 'loose' }, [], { systems: DEEP, links: DEEP_LINKS });
+  const ends = ['9', '10', '6', '7', '8'].map((id) => byId[id][1]);
+  assert.deepEqual(ends.slice(1).map((y, i) => y - ends[i]), [75, 75, 75, 75], 'top to bottom, 75 apart');
+});
+
+test('systems in one column hanging off different systems get 30 more space than siblings', async () => {
+  // Home → 1 → 11, 12; Home → 2 → 21. 11 and 12 are siblings; 12 and 21 are cousins.
+  const systems = [['1', 'C3', ''], ['2', 'C5', '1'], ['3', 'C4', '2'], ['4', 'C1', '11'], ['5', 'C2', '12'], ['6', 'C6', '21']];
+  const links = [['1', '2'], ['1', '3'], ['2', '4'], ['2', '5'], ['3', '6']];
+  for (const [variant, step] of [['loose', 75], ['normal', 60], ['compact', 60]]) {
+    const { byId } = await redraw({ treeVariant: variant }, [], { systems, links });
+    const ys = ['4', '5', '6'].map((id) => byId[id][1]);
+    assert.deepEqual([ys[1] - ys[0], ys[2] - ys[1]], [step, step + 30], variant);
+  }
+});
+
 test('Compact: short branches tuck in beside long ones', async () => {
   const { byId } = await redraw({ treeVariant: 'compact' }, [], { systems: DEEP, links: DEEP_LINKS });
-  // Rows (×60): 2 and 11 at -½, 111 at -1½ with its children at -2 and -1, 112 at -½ (one
-  // row below 111, not below 1112), 113 at ½; 2 and its C2 at ½, right below 1 and 11
-  // rather than below 113
+  // Rows (×60): 112 one row below 111, not below 1112; 113 a row below that. 2 and its C2
+  // right below 1 and 11 rather than below 113, with the C2 half a row further (branchGap:
+  // it and 11 hang off different systems)
   assert.deepEqual(byId, {
     1: [0, 0],
-    2: [180, -30], 4: [360, -30], 5: [540, -90], 6: [540, -30], 7: [540, 30], 9: [720, -120], 10: [720, -60],
-    3: [180, 30], 8: [360, 30],
+    2: [180, -45], 4: [360, -45], 5: [540, -105], 6: [540, -45], 7: [540, 15], 9: [720, -135], 10: [720, -75],
+    3: [180, 45], 8: [360, 45],
   });
 });
 

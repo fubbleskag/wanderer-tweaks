@@ -94,8 +94,8 @@ test('spacing dropdown', async () => {
   assert.equal(dd.querySelector('.p-dropdown-label').textContent, 'Normal');
 
   dd.click();
-  assert.deepEqual([...list().querySelectorAll('li')].map((l) => l.textContent + (l.classList.contains('p-highlight') ? '*' : '')), ['Normal*', 'Compact']);
-  list().querySelectorAll('li')[1].click();
+  assert.deepEqual([...list().querySelectorAll('li')].map((l) => l.textContent + (l.classList.contains('p-highlight') ? '*' : '')), ['Loose', 'Normal*', 'Compact']);
+  list().querySelectorAll('li')[2].click();
   assert.equal(dd.querySelector('.p-dropdown-label').textContent, 'Compact');
   assert.equal(p.saved().treeVariant, 'compact');
   assert.equal(list(), null);

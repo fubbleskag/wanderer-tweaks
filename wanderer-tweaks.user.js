@@ -36,7 +36,7 @@
     selectHome: true,
     autoCenter: true,
     leaderWidget: true,
-    treeVariant: 'normal', // 'normal' | 'compact'
+    treeVariant: 'normal', // 'loose' | 'normal' | 'compact'
     // Which kinds of system linked directly to Home go on its left in the tree
     treeLeftNull: true,
     treeLeftHigh: false,
@@ -704,9 +704,12 @@
   const tree = (() => {
     // Units are map units; a system card is ~130 wide and ~34 tall. Keep to multiples of 15.
     const LAYOUTS = {
-      // tight: pack branches by depth (see computeLayout), else every end system has a row
-      normal:  { name: 'Normal',  levelStep: 180, siblingStep: 60, tight: false },
-      compact: { name: 'Compact', levelStep: 180, siblingStep: 60, tight: true },
+      // tight: pack branches by depth (see computeLayout), else every end system has a row.
+      // branchGap: extra space between systems in one column that hang off different systems.
+      // Listed in the settings in this order, widest first.
+      loose:   { name: 'Loose',   levelStep: 180, siblingStep: 75, branchGap: 30, tight: false },
+      normal:  { name: 'Normal',  levelStep: 180, siblingStep: 60, branchGap: 30, tight: false },
+      compact: { name: 'Compact', levelStep: 180, siblingStep: 60, branchGap: 30, tight: true },
     };
     const GRID = 15;           // Wanderer snaps positions to a 15-unit grid
     const MOVE_DELAY_MS = 120; // pause between moves, so the server keeps up
@@ -849,7 +852,10 @@
       // - Compact (tight): as close as they can go while keeping one row between systems at
       //   every depth where both have some (a "tidy tree"), so a short branch tucks in beside
       //   a long one instead of below all of it.
+      // Either way, two systems in one column that hang off different systems (cousins, or
+      // further apart) get branchGap more between them than siblings do, to set branches apart.
       const rel = new Map();
+      const branchGap = (layout.branchGap || 0) / layout.siblingStep; // in rows
       // Stacks these subtrees; sets their rows relative to the parent (centred on them) and
       // returns the contour of all of them: per depth below the parent, [top, bottom] row
       function packKids(kids) {
@@ -858,13 +864,17 @@
         kids.forEach((k, i) => {
           const c = pack(k);
           let shift = 0;
-          if (i && layout.tight) {
+          if (i) {
+            // Column by column: the kids themselves are siblings; deeper down, this subtree's
+            // systems and the ones above hang off different systems
             shift = -Infinity;
             for (let d = 0; d < Math.min(acc.length, c.length); d++) {
-              shift = Math.max(shift, acc[d][1] - c[d][0] + 1);
+              shift = Math.max(shift, acc[d][1] - c[d][0] + 1 + (d ? branchGap : 0));
             }
-          } else if (i) {
-            shift = Math.max(...acc.map(([, hi]) => hi)) - Math.min(...c.map(([lo]) => lo)) + 1;
+            // Normal: and below everything above it
+            if (!layout.tight) {
+              shift = Math.max(shift, Math.max(...acc.map(([, hi]) => hi)) - Math.min(...c.map(([lo]) => lo)) + 1);
+            }
           }
           at.push(shift);
           c.forEach(([lo, hi], d) => {
