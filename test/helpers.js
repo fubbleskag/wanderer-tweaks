@@ -62,6 +62,14 @@ function fakeFiber(el, props) {
   el['__reactFiber$test'] = { type: 'div', memoizedProps: {}, return: { type: function Component() {}, memoizedProps: props, return: null } };
 }
 
+// Give an element a chain of fake React fibers: its parent has the first props, that one's
+// parent the next, and so on
+function fiberChain(el, ...propsList) {
+  let parent = null;
+  for (const props of propsList.reverse()) parent = { type: function Component() {}, memoizedProps: props, return: parent };
+  el['__reactFiber$test'] = { type: 'tr', memoizedProps: {}, return: parent };
+}
+
 // ---- fixtures ----
 
 // A button inside Wanderer's tooltip wrapper
@@ -90,6 +98,16 @@ const timeMarker = (c) => `<rect x="4" width="5" height="6" rx="1" fill="${c}"><
 const massMarker = (c) => `<rect x="0" width="5" height="6" rx="1" fill="${c}"></rect>`;
 const unsplashed = (pills) => `<div class="_Unsplashed_abc12"><svg>${pills.join('')}</svg></div>`;
 
+// The Signatures window's table (SystemSignaturesContent.tsx, a PrimeReact DataTable) with
+// these column titles and one empty row per signature
+const sigTable = (cols, count) => `<div data-window-id="system_signatures_window"><div class="p-datatable p-component">
+  <table class="p-datatable-table" role="table"><thead class="p-datatable-thead"><tr>${cols.map((c) =>
+    `<th><div class="p-column-header-content"><span class="p-column-title">${c}</span></div></th>`).join('')}</tr></thead>
+  <tbody class="p-datatable-tbody">${'<tr role="row">'.concat(cols.map(() => '<td></td>').join(''), '</tr>').repeat(count)}</tbody></table></div></div>`;
+
+// Wanderer's own signature tooltip, as WdTooltip puts it on <body>
+const theirSigTip = () => '<div id="their-tip" class="_tooltip_3jf1a absolute px-2 py-1 bg-stone-900/95 text-slate-50">AB-123</div>';
+
 // One connection as React Flow and Wanderer's SolarSystemEdge.tsx draw it: a back path
 // (time and type classes), a front path (mass, frigate and type classes) and a click path.
 // back/front: extra class names, e.g. edge('1', '2', { back: ['time1'], front: ['MassHalf'] })
@@ -101,4 +119,4 @@ const edge = (a, b, { back = [], front = [] } = {}) => {
     <path id="${a}_${b}" class="_ClickPath_9xk2p" d="M0,0"></path></g>`;
 };
 
-module.exports = { load, fakeFiber, tt, rightBar, topMenu, settingsDialog, pill, timeMarker, massMarker, unsplashed, edge };
+module.exports = { load, fakeFiber, fiberChain, sigTable, theirSigTip, tt, rightBar, topMenu, settingsDialog, pill, timeMarker, massMarker, unsplashed, edge };

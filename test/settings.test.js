@@ -53,6 +53,7 @@ test('panel layout', async () => {
     'redraw options',
     '# Other',
     'Sort info column by temp name',
+    'Detailed signature tooltips',
     'Show unsplashed holes as text',
     'Auto-select home on load',
     'Center map on current system',

@@ -32,6 +32,7 @@
   // =====================================================================
   const DEFAULTS = {
     sigSort: true,
+    sigTooltip: true,
     unsplashed: true,
     selectHome: true,
     autoCenter: true,
@@ -145,6 +146,56 @@
     return t;
   }
 
+  // Status codes in a signature's custom_info (Wanderer's MassState / TimeStatus enums):
+  // [text, colour]. Colours follow Wanderer's Signatures window.
+  const MASS_STATUS = {
+    1: ['Half mass', '#fdba74'],
+    2: ['Verge of collapse', '#f87171'],
+  };
+  const TIME_STATUS = {
+    1: ['End of life (under 1h)', '#f87171'],
+    2: ['Under 4h left', '#e879f9'],
+    3: ['Under 4.5h left', '#a5b4fc'],
+    4: ['16h lifetime', '#a3a3a3'],
+    5: ['24h lifetime', '#a3a3a3'],
+    6: ['48h lifetime', '#a3a3a3'],
+  };
+
+  // A signature's custom_info (a JSON string)
+  function parseInfo(str) {
+    try { return str ? JSON.parse(str) : {}; } catch (e) { return {}; }
+  }
+
+  // Tooltip pieces. Text is always set with textContent, never as HTML.
+  function span(cls, txt, color) {
+    const s = document.createElement('span');
+    if (cls) s.className = cls;
+    s.textContent = txt;
+    if (color) s.style.color = color;
+    return s;
+  }
+
+  function statusRow(icon, txt, color) {
+    const row = document.createElement('div');
+    row.className = 'wdt-tip-row';
+    const i = document.createElement('i');
+    i.className = `pi ${icon}`;
+    i.style.color = color;
+    row.append(i, span('', txt, color));
+    return row;
+  }
+
+  // Mass and time status rows for a signature's custom_info
+  function statusRows(info) {
+    const rows = [];
+    const mass = MASS_STATUS[info.mass_status];
+    const time = TIME_STATUS[info.time_status];
+    if (mass) rows.push(statusRow('pi-exclamation-triangle', ...mass));
+    if (time) rows.push(statusRow('pi-clock', ...time));
+    if (info.isCrit) rows.push(statusRow('pi-clock', 'Marked as crit', '#e879f9'));
+    return rows;
+  }
+
   // =====================================================================
   //  Tooltip (shared): styled like Wanderer's own tooltips, shown instantly on hover
   // =====================================================================
@@ -168,9 +219,10 @@
       #wdt-tip i { font-size: 11px; }
       #wdt-tip .wdt-tip-desc { color: #a3a3a3; max-width: 260px; white-space: normal; }
     `);
-    const targets = []; // [selector, build(el) => { content, side } | null]
+    const targets = []; // [selector, build(el) => { content, side, sticky } | null]
     let tip = null;     // the tooltip element, while shown
     let owner = null;   // the element it belongs to
+    let sticky = false; // stays open when its element is clicked
 
     function place(r, side) {
       tip.className = `wdt-tip-${side}`;
@@ -183,11 +235,12 @@
       }
     }
 
-    function show(el, content, side) {
+    function show(el, content, side, keep) {
       hide();
       tip = content;
       tip.id = 'wdt-tip';
       owner = el;
+      sticky = !!keep;
       document.body.appendChild(tip);
       const r = el.getBoundingClientRect();
       place(r, side);
@@ -197,6 +250,7 @@
     function hide() {
       if (tip) tip.remove();
       tip = owner = null;
+      sticky = false;
     }
 
     function match(node) {
@@ -211,15 +265,18 @@
       const m = match(e.target);
       if (!m || m.el === owner) return;
       const t = m.build(m.el);
-      if (t) show(m.el, t.content, t.side);
+      if (t) show(m.el, t.content, t.side, t.sticky);
     }, true);
     document.addEventListener('mouseout', (e) => {
       if (!owner) return;
       const from = match(e.target), to = match(e.relatedTarget);
       if (from && from.el === owner && (!to || to.el !== owner)) hide();
     }, true);
-    // Clicking, panning or zooming the map moves things away from the tooltip
-    document.addEventListener('mousedown', hide, true);
+    // Clicking, panning or zooming the map moves things away from the tooltip. A sticky
+    // one (a table row's) stays when its own element is clicked.
+    document.addEventListener('mousedown', (e) => {
+      if (!(sticky && owner && owner.contains(e.target))) hide();
+    }, true);
     document.addEventListener('wheel', hide, true);
 
     // A simple one-line tooltip
@@ -254,7 +311,7 @@
       table.${ACTIVE} > tbody > tr {
         display: grid;
         grid-template-columns: var(--wd-ss-cols);
-        align-items: center;
+        align-items: stretch;
         width: 100%;
         margin: 0 !important;
       }
@@ -264,6 +321,9 @@
         max-width: none !important;
         width: auto !important;
         box-sizing: border-box;
+        /* Cells fill the row's height (so an empty one's border and background line up with
+           the rest) and centre their content; align-content works on block boxes */
+        align-content: center;
       }
     `);
 
@@ -336,6 +396,275 @@
   })();
 
   // =====================================================================
+  //  Feature: signature tooltips with every detail, laid out like the System Info widget
+  // =====================================================================
+  const sigTip = (() => {
+    const ROW = '.p-datatable tbody > tr';
+    // Wanderer's own signature tooltip (SystemSignaturesContent.tsx): a WdTooltip on <body>,
+    // the only one with this background class
+    const THEIRS = 'body > [class*="_tooltip_"][class~="bg-stone-900/95"]';
+    // On <html> once rows' React data has been reached, so theirs is only hidden when ours works
+    const READY = 'data-wdt-sig-tip';
+    addStyle(`
+      html[${READY}] ${THEIRS} { display: none !important; }
+      /* The type label's help cursor (WHClassView: cursor-help) belonged to its popup, which is off */
+      html[${READY}] ${ROW} .cursor-help { cursor: inherit !important; }
+      /* Wanderer's signature tooltip: px-2 py-1, rounded-sm, border-green-300/10, bg-stone-900/95 */
+      #wdt-tip[data-wdt-kind="sig"] {
+        /* one width whatever the content; long text wraps */
+        width: 320px; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;
+        gap: 8px; padding: 4px 8px; border-radius: 2px; box-shadow: none;
+        background: rgba(28, 25, 23, 0.95); border-color: rgba(134, 239, 172, 0.1); color: #f8fafc;
+      }
+      #wdt-tip .wdt-sig-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 8px; }
+      #wdt-tip .wdt-sig-who { display: flex; align-items: center; gap: 4px; }
+      #wdt-tip .wdt-sig-pic { width: 20px; height: 20px; border-radius: 2px; border: 1px solid #44403c; }
+      #wdt-tip .wdt-sig-body { display: flex; flex-direction: column; gap: 4px; }
+      #wdt-tip .wdt-sig-pair { display: flex; gap: 12px; }
+      #wdt-tip .wdt-sig-pair > * { flex: 1; }
+      #wdt-tip[data-wdt-kind="sig"] .wdt-tip-row { flex-wrap: wrap; row-gap: 0; }
+      /* Wanderer's InfoDrawer, as in the System Info widget */
+      #wdt-tip .wdt-drawer { border-left: 1px solid rgb(115, 120, 128); padding-left: 4px; font-size: 12px; line-height: 16px; }
+      #wdt-tip .wdt-drawer-label { color: #a3a3a3; font-size: 11px; line-height: 12px; margin-bottom: 1px; }
+      #wdt-tip .wdt-sig-desc { display: block; white-space: pre-line; }
+      #wdt-tip .wdt-sig-wh { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+      #wdt-tip .wdt-sig-wh .wdt-tip-dim { margin-right: 4px; }
+    `);
+
+    // Group icons (Wanderer's GROUPS): [file, size]
+    const ICONS = {
+      'Gas Site': ['/icons/brackets/harvestableCloud.png', 14],
+      'Relic Site': ['/icons/brackets/relic_Site_16.png', 14],
+      'Data Site': ['/icons/brackets/data_Site_16.png', 14],
+      'Ore Site': ['/icons/brackets/ore_Site_16.png', 14],
+      'Combat Site': ['/icons/brackets/combatSite_16.png', 14],
+      Wormhole: ['/icons/brackets/wormhole.png', 14],
+      'Cosmic Signature': ['/icons/x_close14.png', 9],
+    };
+    // Where a wormhole type leads (ids from Wanderer's WORMHOLES_ADDITIONAL_INFO, and the
+    // destination types picked for a K162 or C729): [name, colour]
+    const WH = (c) => `var(--eve-wh-type-color-${c})`;
+    const DEST = {
+      c1: ['C1', WH('c1')], c2: ['C2', WH('c2')], c3: ['C3', WH('c3')],
+      c4: ['C4', WH('c4')], c5: ['C5', WH('c5')], c6: ['C6', WH('c6')], c13: ['C13', WH('c13')],
+      hs: ['High-sec', WH('high')], ls: ['Low-sec', WH('low')], ns: ['Null-sec', WH('null')],
+      thera: ['Thera', WH('thera')], pochven: ['Pochven', WH('null')], zarzakh: ['Zarzakh', WH('thera')],
+      sentinel: ['Sentinel MZ', WH('drifter')], barbican: ['Liberated Barbican', WH('drifter')],
+      vidette: ['Sanctified Vidette', WH('drifter')], conflux: ['Conflux Eyrie', WH('drifter')],
+      redoubt: ['Azdaja Redoubt', WH('drifter')],
+      a1: ['A1', WH('c6')], a2: ['A2', WH('c6')], a3: ['A3', WH('c6')], a4: ['A4', WH('c6')], a5: ['A5', WH('c6')],
+      c1_c2_c3: ['C1/C2/C3', ''], c4_c5: ['C4/C5', ''],
+    };
+    // A solar system's class colour by its system_class (Wanderer's WORMHOLE_CLASS_STYLES)
+    const SYSTEM_CLASS = {
+      1: WH('c1'), 2: WH('c2'), 3: WH('c3'), 4: WH('c4'), 5: WH('c5'), 6: WH('c6'),
+      12: WH('thera'), 13: WH('c13'), 14: WH('drifter'), 15: WH('drifter'), 16: WH('drifter'),
+      17: WH('drifter'), 18: WH('drifter'), 25: WH('null'), 10100: WH('thera'),
+    };
+
+    // The signature behind a row: PrimeReact's row component has it as rowData
+    function rowData(tr) {
+      for (let f = fiberOf(tr); f; f = f.return) {
+        const r = f.memoizedProps && f.memoizedProps.rowData;
+        if (r) return typeof r === 'object' && 'eve_id' in r && 'kind' in r ? r : null;
+      }
+      return null;
+    }
+
+    // Walking up from the row: Wanderer's Signatures settings (SystemSignaturesContent's props)
+    // and its wormhole types (MapRootProvider's context, the outermost match)
+    function context(tr) {
+      let sigSettings = null, wormholes = null;
+      for (let f = fiberOf(tr); f; f = f.return) {
+        const p = f.memoizedProps;
+        if (!p) continue;
+        if (!sigSettings && p.settings && Array.isArray(p.signatures)) sigSettings = p.settings;
+        const d = p.value && p.value.data;
+        if (d && d.wormholesData && typeof d.wormholesData === 'object') wormholes = d.wormholesData;
+      }
+      return {
+        // Wanderer's "Show Character Portrait in Tooltip"
+        portrait: !!(sigSettings && sigSettings.show_character_portrait),
+        wormholes: wormholes || {},
+      };
+    }
+
+    function div(cls, children) {
+      const d = document.createElement('div');
+      if (cls) d.className = cls;
+      d.append(...children);
+      return d;
+    }
+
+    function drawer(label, ...children) {
+      return div('wdt-drawer', [div('wdt-drawer-label', [label]), div('', children)]);
+    }
+
+    // Wanderer sends times in UTC as "2026/12/31 12:34:56" (its signatures event handler's
+    // strftime); ISO strings are read too
+    function parseTime(str) {
+      const s = String(str).trim();
+      const m = /^(\d{4})[/-](\d\d)[/-](\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?$/.exec(s);
+      if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+      const t = Date.parse(s);
+      return Number.isNaN(t) ? null : t;
+    }
+
+    // A time in EVE time ("2026-12-31 21:55 EVE"), or null if it can't be read
+    function eveTime(str) {
+      const t = str ? parseTime(str) : null;
+      return t == null ? null : `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} EVE`;
+    }
+
+    function who(sig, portrait) {
+      const parts = [];
+      if (portrait && sig.character_eve_id) {
+        const img = document.createElement('img');
+        img.className = 'wdt-sig-pic';
+        img.src = `https://images.evetech.net/characters/${encodeURIComponent(sig.character_eve_id)}/portrait?size=64`;
+        img.alt = '';
+        parts.push(img);
+      }
+      parts.push(span('', sig.character_name || 'Unknown character'));
+      return div('wdt-sig-who', parts);
+    }
+
+    // Icon, ID and group (plus the site name), as in Wanderer's own tooltip
+    function head(sig) {
+      const isWH = sig.group === 'Wormhole';
+      const group = isWH ? 'Wormhole' : sig.group || 'Cosmic Signature';
+      const parts = [];
+      const icon = sig.group && ICONS[sig.group];
+      if (icon) {
+        const img = document.createElement('img');
+        img.src = icon[0];
+        img.alt = '';
+        img.style.width = img.style.height = `${icon[1]}px`;
+        parts.push(img);
+      }
+      parts.push(span('', sig.eve_id), span('', group));
+      if (!isWH && sig.name) parts.push(span('', sig.name));
+      return div('wdt-sig-head', parts);
+    }
+
+    // The Info column of a wormhole: temp name, type and class, status, where it leads
+    // Type and the class it leads to, with the type's mass and lifetime
+    function typeDrawer(sig, info, wormholes) {
+      const wh = wormholes[sig.type] || {};
+      const dest = wh.dest;
+      const cls = (Array.isArray(dest) && dest.length === 1 && DEST[dest[0]]) || DEST[info.destType];
+      const row = div('wdt-tip-row', [span('', sig.type)]);
+      if (cls) row.appendChild(span('wdt-tip-cls', cls[0], cls[1]));
+      return drawer('Type', row, ...whFacts(wh));
+    }
+
+    // The system the hole is linked to on the map
+    function leadsToDrawer(s) {
+      const c = Number(s.system_class);
+      const row = div('wdt-tip-row', []);
+      if (s.class_title) row.appendChild(span('wdt-tip-cls', s.class_title, securityColour(s) || SYSTEM_CLASS[c]));
+      row.appendChild(span('', s.solar_system_name));
+      if (c >= 7 && c <= 9 && s.region_name) row.appendChild(span('wdt-tip-dim', s.region_name));
+      return drawer('Leads to', row);
+    }
+
+    // A wormhole type's mass and lifetime, as in the popup on Wanderer's type label
+    // (WHClassView.tsx: tonnes with German digit grouping, e.g. "500.000 t")
+    function whFacts(wh) {
+      const t = (kg) => `${(kg / 1000).toLocaleString('de-DE')} t`;
+      const facts = [
+        ['Total mass', wh.total_mass, t],
+        ['Lifetime', wh.lifetime, (h) => `${h}h`],
+        ['Jump mass', wh.max_mass_per_jump, t],
+        ['Mass regen', wh.mass_regen, t],
+      ].filter(([, v]) => v != null && v !== '');
+      if (!facts.length) return [];
+      return [div('wdt-sig-wh', facts.map(([label, v, fmt]) => div('', [span('wdt-tip-dim', label), span('', fmt(v))])))];
+    }
+
+    // K-space: the security colour (--eve-security-color-NN, NN 10 … 00, m-01 … m-10)
+    function securityColour(s) {
+      const c = Number(s.system_class);
+      const sec = parseFloat(s.security);
+      if (!(c >= 7 && c <= 9) || Number.isNaN(sec)) return '';
+      const v = Math.max(-10, Math.min(10, Math.round(sec * 10)));
+      return `var(--eve-security-color-${v < 0 ? 'm-' : ''}${String(Math.abs(v)).padStart(2, '0')})`;
+    }
+
+    function build(tr) {
+      if (!settings.sigTooltip) return null;
+      const sig = rowData(tr);
+      if (!sig) return null;
+
+      const ctx = context(tr);
+      // Wanderer's Info column shows temp name, status, type and link for wormholes and
+      // signatures with no group; for sites it holds the name, which the first line has already
+      const isWH = !sig.group || sig.group === 'Wormhole';
+      const info = parseInfo(sig.custom_info);
+      const status = isWH ? statusRows(info) : [];
+      const linked = isWH && sig.linked_system && sig.linked_system.solar_system_name ? sig.linked_system : null;
+
+      // In this order, each only if known
+      const drawers = [];
+      if (isWH && sig.temporary_name) drawers.push(drawer('Temp name', span('', sig.temporary_name)));
+      if (sig.description) drawers.push(drawer('Description', span('wdt-sig-desc', sig.description)));
+      if (status.length) drawers.push(drawer('Status', ...status));
+      if (isWH && sig.type) drawers.push(typeDrawer(sig, info, ctx.wormholes));
+      if (linked) drawers.push(leadsToDrawer(linked));
+      // Added, with who added it (the Character column), beside Updated
+      const added = eveTime(sig.inserted_at), updated = eveTime(sig.updated_at);
+      const hasWho = sig.character_name || sig.character_eve_id;
+      const times = [];
+      if (added || hasWho) {
+        times.push(drawer('Added', ...[added && span('', added), hasWho && who(sig, ctx.portrait)].filter(Boolean)));
+      }
+      if (updated) times.push(drawer('Updated', span('', updated)));
+      if (times.length) drawers.push(div('wdt-sig-pair', times));
+
+      const el = document.createElement('div');
+      el.dataset.wdtKind = 'sig';
+      el.appendChild(head(sig));
+      if (drawers.length) el.appendChild(div('wdt-sig-body', drawers));
+      return { content: el, side: 'top', sticky: true };
+    }
+
+    tooltip.register(ROW, build);
+
+    // Wanderer's small tooltips inside a row (time and mass icons, description icon, the
+    // wormhole type's popup) are WdTooltips that listen for mousemove on the document and
+    // check whether the pointer is over their element. Ours has all of that, so while it
+    // works, mousemoves over signature rows stop at <body>: React (on its root, further
+    // down) still gets them. Not while a button is down, so dragging windows over the table
+    // is unaffected, and not in the pencil's cell, whose "Double-click a row to edit
+    // signature" hint isn't in ours.
+    document.body.addEventListener('mousemove', (e) => {
+      if (!settings.sigTooltip || e.buttons || !document.documentElement.hasAttribute(READY)) return;
+      const tr = e.target && e.target.closest ? e.target.closest(ROW) : null;
+      if (!tr || !rowData(tr)) return;
+      const td = e.target.closest('td');
+      if (td && td.querySelector('.pi-pencil')) return;
+      e.stopPropagation();
+    });
+
+    return {
+      tick() {
+        const root = document.documentElement;
+        if (!root.hasAttribute(READY)) {
+          const tr = document.querySelector(ROW);
+          if (tr && rowData(tr)) root.setAttribute(READY, '');
+        }
+        const owner = tooltip.owner();
+        if (owner && !owner.isConnected && owner.matches(ROW)) tooltip.hide(); // row re-rendered
+      },
+      stop() {
+        document.documentElement.removeAttribute(READY);
+        const owner = tooltip.owner();
+        if (owner && owner.matches(ROW)) tooltip.hide();
+      },
+    };
+  })();
+
+  // =====================================================================
   //  Feature 2: unsplashed wormholes as text labels
   // =====================================================================
   const unsplashed = (() => {
@@ -354,20 +683,6 @@
       '#d8b4fe': ['time', 'under 4h left'],
       '#ffd700': ['mass', 'half mass'],
       '#af0000': ['mass', 'verge of collapse'],
-    };
-    // Status codes in a signature's custom_info (Wanderer's MassState / TimeStatus enums):
-    // [text, colour]. Colours follow Wanderer's Signatures window.
-    const MASS_STATUS = {
-      1: ['Half mass', '#fdba74'],
-      2: ['Verge of collapse', '#f87171'],
-    };
-    const TIME_STATUS = {
-      1: ['End of life (under 1h)', '#f87171'],
-      2: ['Under 4h left', '#e879f9'],
-      3: ['Under 4.5h left', '#a5b4fc'],
-      4: ['16h lifetime', '#a3a3a3'],
-      5: ['24h lifetime', '#a3a3a3'],
-      6: ['48h lifetime', '#a3a3a3'],
     };
     const CSS = `
       ${SEL} > svg { display: none !important; }
@@ -464,28 +779,6 @@
       return null;
     }
 
-    function parseInfo(str) {
-      try { return str ? JSON.parse(str) : {}; } catch (e) { return {}; }
-    }
-
-    function span(cls, txt, color) {
-      const s = document.createElement('span');
-      if (cls) s.className = cls;
-      s.textContent = txt;
-      if (color) s.style.color = color;
-      return s;
-    }
-
-    function statusRow(icon, txt, color) {
-      const row = document.createElement('div');
-      row.className = 'wdt-tip-row';
-      const i = document.createElement('i');
-      i.className = `pi ${icon}`;
-      i.style.color = color;
-      row.append(i, span('', txt, color));
-      return row;
-    }
-
     function buildTip(item) {
       const el = document.createElement('div');
       const sig = signatureOf(item);
@@ -503,12 +796,7 @@
 
       // Status: from the signature's data when we have it, else from the pill's markers
       if (sig) {
-        const info = parseInfo(sig.custom_info);
-        const mass = MASS_STATUS[info.mass_status];
-        const time = TIME_STATUS[info.time_status];
-        if (mass) el.appendChild(statusRow('pi-exclamation-triangle', ...mass));
-        if (time) el.appendChild(statusRow('pi-clock', ...time));
-        if (info.isCrit) el.appendChild(statusRow('pi-clock', 'Marked as crit', '#e879f9'));
+        el.append(...statusRows(parseInfo(sig.custom_info)));
         if (sig.description) el.appendChild(span('wdt-tip-desc', sig.description));
       } else {
         const up = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -1691,6 +1979,7 @@
     // there; its group only holds its options.)
     const OTHER_FEATURES = [
       { key: 'sigSort', title: 'Sort info column by temp name' },
+      { key: 'sigTooltip', title: 'Detailed signature tooltips' },
       { key: 'unsplashed', title: 'Show unsplashed holes as text' },
       { key: 'selectHome', title: 'Auto-select home on load' },
       { key: 'autoCenter', title: 'Center map on current system' },
@@ -1952,6 +2241,7 @@
     saveSettings();
     if (!on) {
       if (key === 'sigSort') sigSort.stop();
+      if (key === 'sigTooltip') sigTip.stop();
       if (key === 'unsplashed') unsplashed.stop();
       if (key === 'selectHome') selectHome.stop();
       if (key === 'autoCenter') autoCenter.stop();
@@ -1974,6 +2264,7 @@
       settingsTab.ensure();
       if (settings.leaderWidget) pocWidget.ensure();
       if (settings.sigSort) sigSort.tick();
+      if (settings.sigTooltip) sigTip.tick();
       if (settings.unsplashed) unsplashed.tick();
       if (settings.autoCenter) autoCenter.tick();
       if (settings.boldSelected) boldSelected.tick();

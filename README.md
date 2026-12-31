@@ -9,6 +9,7 @@ A userscript that adds a few quality-of-life features to the [Wanderer](https://
 - **Show unsplashed holes as text.** The coloured pills under each system become labelled boxes, such as `C4` or `H`.
 - **Tripwire-style connections.** Each wormhole connection is one line, coloured by mass and dashed when time is running out.
 - **Sort info column by temp name.** Sorting the Signatures window by **Info** puts temp names in order (1, 2, 11 …).
+- **Detailed signature tooltips.** Hovering over a signature shows all its details, even those in columns you've hidden.
 - **Auto-select home on load.** The **Home** system is selected when a map opens.
 - **Center map on current system.** When you jump, the map pans to the system you're now in.
 - **Praise Habibi.** A Glorious Leader window among Wanderer's own, showing their portrait.
@@ -150,6 +151,17 @@ Gates and jump bridges look as before.
 ### Sort info column by temp name
 
 When you sort the Signatures window by the **Info** column, rows are ordered by temp name in natural order (1, 2, 11 …). Unnamed wormholes come next, then other sites. Unnamed rows stay at the bottom whichever way you sort.
+
+### Detailed signature tooltips
+
+Hover over a row in the Signatures window to see everything about that signature, laid out like Wanderer's System Info window. It shows every detail, whichever columns the window is showing. In order, whenever they're known:
+
+- **Temp name** (wormholes)
+- **Description**
+- **Status:** mass and time (wormholes)
+- **Type:** the wormhole type and the class it leads to, with the type's total mass, jump mass, lifetime and mass regeneration
+- **Leads to:** the system it's linked to on the map
+- **Added**, with who scanned it, and **Updated**, in EVE time. The scanner's portrait is shown if Wanderer's own **Show Character Portrait in Tooltip** setting is on.
 
 ### Auto-select home on load
 
