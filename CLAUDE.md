@@ -47,7 +47,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 | What | Selector / source |
 |---|---|
 | Map node | `.react-flow__node[data-id="<solar_system_id>"]` |
-| Node position | inline `style.transform: translate(Xpx, Ypx)` |
+| Node position | inline `style.transform: translate(Xpx, Ypx)`; at y = 0 the browser writes just `translate(Xpx)` (read with `translateOf()`) |
 | Home system | node containing `[class*="_eve-system-status-home_"]` |
 | Draggable (not locked) | node has class `nopan` |
 | Node name (temp name, or system name if none) | `[class*="_classSystemName_"]` |
@@ -114,7 +114,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
     - **Branch gap** (both): two systems in one column that hang off different systems (cousins or further) get `branchGap` (30 map units) more between them than siblings, to set branches apart: in the contour comparison, depth 0 (the kids themselves, siblings) needs 1 row, every deeper depth 1 + `branchGap / siblingStep`. In Normal/Loose the block rule (below everything above) applies on top, so e.g. a leaf after a sibling's children gets no extra.
   - `x = home.x ± depth*180` and `y = home.y + row × siblingStep` (75 Loose, 60 Normal and Compact). Positions snap to the 15-unit grid (steps are multiples of 15, so snapping never brings two systems closer than a step), and Home stays where it is.
   - Moves call `props.onNodesChange([{type:'position',…}])` and `props.onNodeDragStop(evt, node, [node])`, 120 ms apart. Wanderer saves each one like a manual drag.
-  - If the first move doesn't stick, it stops and alerts. Locked and unconnected systems are skipped.
+  - Each move is checked on the card's transform, for up to 2.5 s (`MOVE_CONFIRM_MS`): Wanderer sends the move to the server 500 ms after the drag stop, and until then an `update_systems` push for that system (`useMapUpdateSystems`, frequent on a busy map) puts it back where it was. A single check after 120 ms failed on the corp's map (2027-01). A move that never shows logs a `console.warn` with what it saw (system, from/to/now, whether the handlers and node were found). If the first move fails, it stops and alerts. Locked and unconnected systems are skipped.
   - Moving systems can change the selection (finishing a move selects the moved system), so it remembers **all** selected systems before moving and restores exactly that selection afterwards (Home if nothing was selected), 300 ms after the last move. `restoreSelection()` sends one batch of `{ type: 'select' }` changes for every node through `props.onNodesChange`, like Wanderer's own `useSelectSystems` (which sets `selected` via `rf.setNodes`), so React Flow fires `onSelectionChange` and Wanderer's panels follow. It must be a batch: Wanderer's `handleNodesChange` alters a lone deselect change. If the selection doesn't match afterwards, it falls back to clicking the first remembered system.
   - No confirmation and no undo; both were removed on purpose.
 
@@ -147,6 +147,7 @@ A footer reads "Wanderer Tweaks v1.0 by fubbleskag - GitHub" (the link). Setting
 5. **Don't let the observer see our own changes.** The shared MutationObserver only watches `childList`, `characterData` and the attributes `aria-sort` and `fill`. Our `style`/`class`/`data-*` changes don't retrigger it. Work is throttled to one pass per animation frame (`schedule()`).
 6. A node card is about 130 × 34 map units. Unsplashed labels hang about 14–16 units below it. A vertical tree layout was tried and dropped.
 7. When deleting code, check for dangling references. Removing `fire()` once broke `clickNode()`.
+8. **Browsers normalise inline styles; jsdom doesn't.** React Flow sets `translate(1755px, 0px)`, but the browser reads it back as `translate(1755px)`. A regex that required both values made every system at y = 0 unreadable, and Redraw failed on it (2027-01). The tree test's fake map writes the browser's form.
 
 ## Development workflow
 

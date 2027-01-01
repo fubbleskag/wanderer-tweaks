@@ -82,6 +82,13 @@
   // =====================================================================
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+  // A map node's position, from React Flow's inline transform. The browser drops a zero
+  // second value when it writes the style back: translate(1755px, 0px) reads as
+  // translate(1755px), so y is optional.
+  function translateOf(el) {
+    const m = /translate\(\s*(-?[\d.]+)px\s*(?:,\s*(-?[\d.]+)px\s*)?\)/.exec((el && el.style.transform) || '');
+    return m ? { x: parseFloat(m[1]), y: m[2] === undefined ? 0 : parseFloat(m[2]) } : null;
+  }
   const lc = (t) => (t || '').trim().toLowerCase();
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   const HOME_INNER = '[class*="_eve-system-status-home_"]';
@@ -923,11 +930,8 @@
       if (!now) return false;
       const n = s.nodeInternals && s.nodeInternals.get(id);
       let pos = n && (n.positionAbsolute || n.position);
-      if (!pos) {
-        const m = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform || '');
-        if (!m) return false;
-        pos = { x: parseFloat(m[1]), y: parseFloat(m[2]) };
-      }
+      if (!pos) pos = translateOf(el);
+      if (!pos) return false;
       const w = (n && n.width) || el.offsetWidth || 130;
       const h = (n && n.height) || el.offsetHeight || 34;
       const viewW = s.width || s.d3Selection.node().clientWidth;
@@ -1001,6 +1005,7 @@
     };
     const GRID = 15;           // Wanderer snaps positions to a 15-unit grid
     const MOVE_DELAY_MS = 120; // pause between moves, so the server keeps up
+    const MOVE_CONFIRM_MS = 2500; // how long a move may take to show before it counts as failed
     const RESELECT_DELAY_MS = 300; // after the last move, before re-selecting
     // Direct neighbours of Home of these classes go on its left (chosen in the settings)
     const leftOfHome = () => [
@@ -1011,10 +1016,7 @@
     let running = false;
 
     // ---- reading the map ----
-    function readPos(nodeEl) {
-      const m = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(nodeEl.style.transform || '');
-      return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : null;
-    }
+    const readPos = translateOf;
 
     function nodeEls() {
       const map = new Map();
@@ -1214,10 +1216,27 @@
       if (props.onNodeDragStop) {
         props.onNodeDragStop(new W.MouseEvent('mouseup'), node, [node]);
       }
+      // Usually in place by the first check. But a busy map can take longer to re-render,
+      // and Wanderer sends the move to the server 500 ms after the drag stop: until it's
+      // saved, an update pushed by the server for that system puts it back where it was
+      // (it comes back once saved). So keep looking for a while before giving up.
+      const deadline = Date.now() + MOVE_CONFIRM_MS;
       await sleep(MOVE_DELAY_MS);
-      const el = nodeEls().get(id);
-      const now = el && readPos(el);
-      return !!now && Math.abs(now.x - t.x) < 1 && Math.abs(now.y - t.y) < 1;
+      for (;;) {
+        const el = nodeEls().get(id);
+        const now = el && readPos(el);
+        if (now && Math.abs(now.x - t.x) < 1 && Math.abs(now.y - t.y) < 1) return true;
+        if (Date.now() >= deadline) {
+          console.warn('[Wanderer Tweaks] A system didn\'t move:', {
+            id, name: el && text(el.querySelector('[class*="_classSystemName_"]')),
+            transform: el && el.style.transform, from: base.position, to: pos, now, inDom: !!el,
+            onNodesChange: !!props.onNodesChange, onNodeDragStop: !!props.onNodeDragStop,
+            inNodes: Array.isArray(props.nodes) && props.nodes.some((x) => x.id === id),
+          });
+          return false;
+        }
+        await sleep(100);
+      }
     }
 
     // Make exactly these systems the selection, as Wanderer does when its server selects
@@ -1285,7 +1304,9 @@
         if (plan.orphans) notes.push(`${plan.orphans} system(s) not connected to Home were left alone.`);
         if (res.failed) {
           notes.push(`${res.failed} system(s) didn't move.`);
-          alert("The map didn't accept the move, so I stopped. Check the browser console for [Wanderer Tweaks] details.");
+          alert(res.moved
+            ? `${res.failed} system(s) didn't move. Check the browser console for [Wanderer Tweaks] details.`
+            : "The map didn't accept the move, so I stopped. Check the browser console for [Wanderer Tweaks] details.");
         }
         if (notes.length) console.info('[Wanderer Tweaks]', notes.join(' '));
       } finally {

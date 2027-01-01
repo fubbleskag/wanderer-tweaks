@@ -8,9 +8,14 @@ const SYSTEMS = [ // [id, class title, temp name]
 ];
 const HOME = '1';
 
+// A node's transform as the browser writes it back: a zero y is dropped, so
+// translate(1755px, 0px) becomes translate(1755px)
+const css = (x, y) => (y === 0 ? `translate(${x}px)` : `translate(${x}px, ${y}px)`);
+
 // links: [from, to] pairs (default: Home to every other system)
-function mapHtml(systems = SYSTEMS, links = systems.slice(1).map(([id]) => [HOME, id])) {
-  const nodes = systems.map(([id, cls], i) => `<div class="react-flow__node nopan" data-id="${id}" style="transform: translate(${i * 40}px, ${i * 30}px)">
+// start: { id: [x, y] } starting positions (default: a diagonal)
+function mapHtml(systems = SYSTEMS, links = systems.slice(1).map(([id]) => [HOME, id]), start = {}) {
+  const nodes = systems.map(([id, cls], i) => `<div class="react-flow__node nopan" data-id="${id}" style="transform: ${css(...(start[id] || [i * 40, i * 30]))}">
     <div class="_RootCustomNode_x1">${id === HOME ? '<span class="_eve-system-status-home_x1"></span>' : ''}<span class="_classTitle_x1">${cls}</span><span class="_classSystemName_x1">S${id}</span></div></div>`).join('');
   const edges = links.map(([a, b]) => `<div class="react-flow__edge" aria-label="Edge from ${a} to ${b}"></div>`).join('');
   return `<div class="react-flow">${nodes}${edges}</div>${topMenu()}`;
@@ -18,10 +23,18 @@ function mapHtml(systems = SYSTEMS, links = systems.slice(1).map(([id]) => [HOME
 
 // Redraw with these settings, with the systems in `selectedIds` selected first.
 // `selectChanges: false` makes the map ignore "select" changes (to test the fallback).
-// Returns { pos: { classTitle: [x, y] }, byId: { id: [x, y] }, selected: [classTitle, ...] }
-async function redraw(settings, selectedIds = [], { selectChanges = true, systems = SYSTEMS, links } = {}) {
-  const p = load(mapHtml(systems, links), { settings });
+// `move(id, position, setPos)` replaces how the map applies a position change (default:
+// at once). `alerts: true` allows alerts (otherwise the test fails on one).
+// Returns { pos: { classTitle: [x, y] }, byId: { id: [x, y] }, selected: [classTitle, ...],
+// alerts, warnings }
+async function redraw(settings, selectedIds = [], {
+  selectChanges = true, systems = SYSTEMS, links, start, move, alerts = false, wait = 1500,
+} = {}) {
+  const p = load(mapHtml(systems, links, start), { settings });
+  const warnings = [];
+  p.w.console.warn = (...args) => warnings.push(args);
   const node = (id) => p.d.querySelector(`.react-flow__node[data-id="${id}"]`);
+  const setPos = (id, { x, y }) => { node(id).style.transform = css(x, y); };
   const allNodes = () => [...p.d.querySelectorAll('.react-flow__node')];
   // Like React Flow, a click selects only that system
   const select = (id) => allNodes().forEach((n) => n.classList.toggle('selected', n.dataset.id === id));
@@ -32,25 +45,26 @@ async function redraw(settings, selectedIds = [], { selectChanges = true, system
   fakeFiber(p.d.querySelector('.react-flow'), {
     nodes: systems.map(([id, , temp]) => ({ id, data: { temporary_name: temp || null } })),
     onNodesChange: (changes) => changes.forEach((c) => {
-      if (c.type === 'position') node(c.id).style.transform = `translate(${c.position.x}px, ${c.position.y}px)`;
+      if (c.type === 'position') (move || ((id, pos) => setPos(id, pos)))(c.id, c.position, setPos);
       if (c.type === 'select' && selectChanges) node(c.id).classList.toggle('selected', c.selected);
     }),
     onNodeDragStop: (e, n) => select(n.id),
   });
   await p.tick();
   p.d.getElementById('wdt-btn').click();
-  await p.tick(1500); // 120 ms between moves, then a pause before re-selecting
+  await p.tick(wait); // 120 ms between moves, then a pause before re-selecting
   const pos = {};
   const byId = {};
   for (const [id, cls] of systems) {
-    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(node(id).style.transform);
-    pos[cls] = byId[id] = [Number(m[1]), Number(m[2])];
+    const m = /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\)/.exec(node(id).style.transform);
+    pos[cls] = byId[id] = [Number(m[1]), Number(m[2] || 0)];
   }
   const cls = (id) => systems.find(([i]) => i === id)[1];
   const selected = allNodes().filter((n) => n.classList.contains('selected')).map((n) => cls(n.dataset.id));
-  assert.deepEqual(p.alerts, []);
+  if (!alerts) assert.deepEqual(p.alerts, []);
+  const shown = [...p.alerts];
   p.close();
-  return { pos, byId, selected };
+  return { pos, byId, selected, alerts: shown, warnings };
 }
 
 test('default: null-sec pinned left; named holes first, in temp-name order', async () => {
@@ -146,4 +160,45 @@ test('sibling order: named J-space, unnamed J-space by class, then high-, low-, 
     '0.3', // low-sec
     '-0.4', 'P', // null-sec, Pochven with it, in current order
   ]);
+});
+
+test('a move the server briefly puts back still counts, once it comes back', async () => {
+  // Like an update pushed by the server before the move was saved: the first system to
+  // move goes back at once, and only reaches its spot 600 ms later
+  let first = true;
+  const move = (id, pos, setPos) => {
+    if (!first) return setPos(id, pos);
+    first = false;
+    setTimeout(() => setPos(id, pos), 600);
+  };
+  const { pos, alerts, warnings } = await redraw({}, [], { move, alerts: true, wait: 2500 });
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(pos['-0.2'], [-180, 0]);
+  assert.deepEqual(pos['0.3'], [180, 90], 'and the rest moved too');
+});
+
+test("a first move that never shows stops the redraw, and says what it saw", async () => {
+  const { pos, alerts, warnings } = await redraw({}, [], { move: () => {}, alerts: true, wait: 3500 });
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /didn't accept the move, so I stopped/);
+  assert.equal(warnings.length, 1);
+  const [msg, info] = warnings[0];
+  assert.match(msg, /didn't move/);
+  assert.equal(info.name, 'S6'); // the first to move: temp name 1
+  assert.deepEqual([info.to.x, info.to.y], [180, -90]);
+  assert.equal(info.inDom, true);
+  assert.deepEqual(pos['0.3'], [160, 120], 'nothing else was moved');
+});
+
+test('a system at y = 0 (transform without a y) is read, and left alone if in place', async () => {
+  // Null-sec already where Redraw puts it, at y = 0 level with Home: translate(-180px)
+  let moved = [];
+  const move = (id, pos, setPos) => { moved.push(id); setPos(id, pos); };
+  const p = await redraw({}, [], { move });
+  assert.deepEqual(p.pos['-0.2'], [-180, 0]);
+  moved = [];
+  // Second run: everything's in place, so nothing moves and nothing fails
+  await redraw({}, [], { move, start: p.byId });
+  assert.deepEqual(moved, []);
 });
