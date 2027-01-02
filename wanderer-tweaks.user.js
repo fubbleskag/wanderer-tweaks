@@ -85,10 +85,11 @@
   // A map node's position, from React Flow's inline transform. The browser drops a zero
   // second value when it writes the style back: translate(1755px, 0px) reads as
   // translate(1755px), so y is optional.
-  function translateOf(el) {
-    const m = /translate\(\s*(-?[\d.]+)px\s*(?:,\s*(-?[\d.]+)px\s*)?\)/.exec((el && el.style.transform) || '');
+  function parseTranslate(css) {
+    const m = /translate\(\s*(-?[\d.]+)px\s*(?:,\s*(-?[\d.]+)px\s*)?\)/.exec(css || '');
     return m ? { x: parseFloat(m[1]), y: m[2] === undefined ? 0 : parseFloat(m[2]) } : null;
   }
+  const translateOf = (el) => parseTranslate(el && el.style.transform);
   const lc = (t) => (t || '').trim().toLowerCase();
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   const HOME_INNER = '[class*="_eve-system-status-home_"]';
@@ -1015,6 +1016,44 @@
     const snap = (v) => Math.round(v / GRID) * GRID;
     let running = false;
 
+    // ---- others moving systems ----
+    // Two users redrawing at once would fight over the same systems, and there's nothing
+    // shared to lock with (a marker on the map would show to everyone). But each browser
+    // sees the others' moves as they're saved: while systems move and it isn't this user
+    // (no mouse button or key pressed here lately, no Redraw of our own running), Redraw
+    // waits until they've been still for OTHERS_QUIET_MS.
+    const OTHERS_QUIET_MS = 4000; // a move can take 2.5 s to show on a busy map, so a bit more
+    // After this user's own drag, key press or Redraw, moves still count as theirs for a
+    // while: Wanderer saves 500 ms after the drop, and until then the server can put the
+    // system back briefly, then forward again
+    const LOCAL_GRACE_MS = 3000;
+    let pressed = false, localUntil = 0, othersUntil = 0, othersTimer = null;
+    const local = () => { localUntil = Date.now() + LOCAL_GRACE_MS; };
+    document.addEventListener('mousedown', () => { pressed = true; local(); }, true);
+    document.addEventListener('mouseup', () => { pressed = false; local(); }, true);
+    // A mouseup outside the window never arrives
+    document.addEventListener('mousemove', (e) => { if (pressed && !e.buttons) { pressed = false; local(); } }, true);
+    document.addEventListener('keydown', local, true); // React Flow moves selected systems with the arrow keys
+
+    function othersMoved() {
+      othersUntil = Date.now() + OTHERS_QUIET_MS;
+      clearTimeout(othersTimer);
+      othersTimer = setTimeout(schedule, OTHERS_QUIET_MS + 50); // the button comes back
+      schedule();
+    }
+    const othersMoving = () => Date.now() < othersUntil;
+
+    // Only the transform counts: React Flow also changes a node's z-index, visibility etc.
+    new MutationObserver((records) => {
+      if (running || pressed || Date.now() < localUntil) return;
+      for (const r of records) {
+        const el = r.target;
+        if (!el.classList.contains('react-flow__node') || el.classList.contains('dragging')) continue;
+        const was = parseTranslate(r.oldValue), now = translateOf(el);
+        if (was && now && (Math.abs(was.x - now.x) >= 1 || Math.abs(was.y - now.y) >= 1)) return othersMoved();
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+
     // ---- reading the map ----
     const readPos = translateOf;
 
@@ -1205,7 +1244,9 @@
     }
 
     // ---- moving: call the map's own handlers so Wanderer saves each move like a manual drag ----
+    // 'ok', 'failed', or 'other': it ended up somewhere else, so someone else moved it
     async function moveNode(id, t) {
+      const before = readPos(nodeEls().get(id));
       const props = flowProps();
       const base = nodeObject(id, props);
       const pos = { x: t.x, y: t.y };
@@ -1225,15 +1266,22 @@
       for (;;) {
         const el = nodeEls().get(id);
         const now = el && readPos(el);
-        if (now && Math.abs(now.x - t.x) < 1 && Math.abs(now.y - t.y) < 1) return true;
+        const at = (p) => now && p && Math.abs(now.x - p.x) < 1 && Math.abs(now.y - p.y) < 1;
+        if (at(t)) return 'ok';
         if (Date.now() >= deadline) {
+          if (now && before && !at(before)) {
+            console.info('[Wanderer Tweaks] Someone else moved a system while redrawing, so I stopped:', {
+              id, name: text(el.querySelector('[class*="_classSystemName_"]')), from: before, to: pos, now,
+            });
+            return 'other';
+          }
           console.warn('[Wanderer Tweaks] A system didn\'t move:', {
             id, name: el && text(el.querySelector('[class*="_classSystemName_"]')),
             transform: el && el.style.transform, from: base.position, to: pos, now, inDom: !!el,
             onNodesChange: !!props.onNodesChange, onNodeDragStop: !!props.onNodeDragStop,
             inNodes: Array.isArray(props.nodes) && props.nodes.some((x) => x.id === id),
           });
-          return false;
+          return 'failed';
         }
         await sleep(100);
       }
@@ -1260,22 +1308,25 @@
     }
 
     async function applyPositions(targets, els) {
-      let moved = 0, locked = 0, failed = 0;
+      let moved = 0, locked = 0, failed = 0, others = false;
       for (const [id, t] of targets) {
         const el = els.get(id);
         if (!el || !el.isConnected) continue;
         const p = readPos(el);
         if (p && p.x === t.x && p.y === t.y) continue;
         if (!isDraggable(el)) { locked++; continue; }
-        (await moveNode(id, t)) ? moved++ : failed++;
+        const res = await moveNode(id, t);
+        // Someone else is rearranging the map: stop rather than fight them
+        if (res === 'other') { others = true; othersMoved(); break; }
+        res === 'ok' ? moved++ : failed++;
         // If the very first move doesn't stick, stop rather than half-wreck the map
         if (moved === 0 && failed === 1) break;
       }
-      return { moved, locked, failed };
+      return { moved, locked, failed, others };
     }
 
     async function redraw(onBusy) {
-      if (running) return;
+      if (running || othersMoving()) return;
       const layout = LAYOUTS[settings.treeVariant] || LAYOUTS.normal;
       const props = flowProps();
       if (!props) return alert("Couldn't reach the map's internals, so nothing was moved.");
@@ -1310,12 +1361,13 @@
         }
         if (notes.length) console.info('[Wanderer Tweaks]', notes.join(' '));
       } finally {
+        local(); // the server's echoes of our own moves can still arrive
         running = false;
         onBusy(false);
       }
     }
 
-    return { redraw, isRunning: () => running, LAYOUTS };
+    return { redraw, isRunning: () => running, othersMoving, LAYOUTS };
   })();
 
   // =====================================================================
@@ -1878,6 +1930,18 @@
       const mode = MODES[btn.dataset.mode] || MODES.top;
       btn.disabled = busy;
       btn.querySelector('i').className = busy ? mode.spin : mode.icon;
+      syncWaiting(btn);
+    }
+
+    // While someone else is moving systems (see tree): greyed out, but still hoverable for
+    // its tooltip, which a disabled button isn't in every browser
+    addStyle(`#${BTN_ID}[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }`);
+    function syncWaiting(btn) {
+      const wait = !tree.isRunning() && tree.othersMoving();
+      if ((btn.getAttribute('aria-disabled') === 'true') === wait) return;
+      if (wait) btn.setAttribute('aria-disabled', 'true');
+      else btn.removeAttribute('aria-disabled');
+      if (tooltip.owner() === btn) tooltip.hide(); // its text just changed
     }
 
     const visible = (el) => !!el && el.getClientRects().length > 0;
@@ -1905,7 +1969,7 @@
 
     function redraw() {
       tooltip.hide();
-      if (!tree.isRunning()) tree.redraw(setBusy);
+      if (!tree.isRunning() && !tree.othersMoving()) tree.redraw(setBusy);
     }
 
     // Runs on every DOM change: adds the button, and moves it when the user switches between
@@ -1914,6 +1978,7 @@
       let btn = document.getElementById(BTN_ID);
       const slot = findSlot();
       if (!slot) return;
+      if (btn) syncWaiting(btn);
       if (btn && btn.dataset.mode === slot.mode && btn.parentNode === slot.parent) return;
       if (slot.before === btn) slot.before = btn.nextSibling;
       if (!btn) {
@@ -1928,12 +1993,17 @@
       btn.className = MODES[slot.mode].btnClass;
       slot.parent.insertBefore(btn, slot.before);
       setBusy(tree.isRunning());
+      syncWaiting(btn);
     }
 
     tooltip.register(`#${BTN_ID}`, (btn) => {
       if (btn.disabled) return null;
+      const side = btn.dataset.mode === 'right' ? 'left' : 'bottom';
+      if (btn.getAttribute('aria-disabled') === 'true') {
+        return { content: tooltip.text('Someone else is moving systems: Redraw waits until they stop'), side };
+      }
       const variant = (tree.LAYOUTS[settings.treeVariant] || tree.LAYOUTS.normal).name;
-      return { content: tooltip.text(`Redraw map (${variant})`), side: btn.dataset.mode === 'right' ? 'left' : 'bottom' };
+      return { content: tooltip.text(`Redraw map (${variant})`), side };
     });
 
     return { ensureButton };

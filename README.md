@@ -111,6 +111,7 @@ Click the **Redraw map button** (the tree-diagram icon) in Wanderer's toolbar. T
 - Your map needs a system with the **Home** status.
 - Locked systems stay where they are, and systems that aren't connected to Home aren't moved.
 - Whatever was selected before is selected again afterwards.
+- While someone else is moving systems on the map (by hand or with their own Redraw), the button is greyed out. It comes back a few seconds after they stop. If someone starts moving systems while your Redraw is running, yours stops and leaves those systems to them.
 
 > **There's no undo and no confirmation.** Moves are saved like normal drags, so everyone on the map sees the new layout straight away. If you can't move systems by hand on a map, Redraw can't move them either.
 

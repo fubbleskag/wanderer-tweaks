@@ -26,13 +26,14 @@ function mapHtml(systems = SYSTEMS, links = systems.slice(1).map(([id]) => [HOME
 // `move(id, position, setPos)` replaces how the map applies a position change (default:
 // at once). `alerts: true` allows alerts (otherwise the test fails on one).
 // Returns { pos: { classTitle: [x, y] }, byId: { id: [x, y] }, selected: [classTitle, ...],
-// alerts, warnings }
+// alerts, warnings, infos, waiting (the button is greyed out: others are moving systems) }
 async function redraw(settings, selectedIds = [], {
   selectChanges = true, systems = SYSTEMS, links, start, move, alerts = false, wait = 1500,
 } = {}) {
   const p = load(mapHtml(systems, links, start), { settings });
-  const warnings = [];
+  const warnings = [], infos = [];
   p.w.console.warn = (...args) => warnings.push(args);
+  p.w.console.info = (...args) => infos.push(args);
   const node = (id) => p.d.querySelector(`.react-flow__node[data-id="${id}"]`);
   const setPos = (id, { x, y }) => { node(id).style.transform = css(x, y); };
   const allNodes = () => [...p.d.querySelectorAll('.react-flow__node')];
@@ -63,8 +64,9 @@ async function redraw(settings, selectedIds = [], {
   const selected = allNodes().filter((n) => n.classList.contains('selected')).map((n) => cls(n.dataset.id));
   if (!alerts) assert.deepEqual(p.alerts, []);
   const shown = [...p.alerts];
+  const waiting = p.d.getElementById('wdt-btn').getAttribute('aria-disabled') === 'true';
   p.close();
-  return { pos, byId, selected, alerts: shown, warnings };
+  return { pos, byId, selected, alerts: shown, warnings, infos, waiting };
 }
 
 test('default: null-sec pinned left; named holes first, in temp-name order', async () => {
@@ -201,4 +203,92 @@ test('a system at y = 0 (transform without a y) is read, and left alone if in pl
   // Second run: everything's in place, so nothing moves and nothing fails
   await redraw({}, [], { move, start: p.byId });
   assert.deepEqual(moved, []);
+});
+
+// ---- others moving systems ----
+
+// A map whose handlers count the position changes they get. Without Auto-select Home,
+// whose click on Home counts as this user's input for a while.
+async function openMap() {
+  const p = load(mapHtml(), { settings: { selectHome: false } });
+  const node = (id) => p.d.querySelector(`.react-flow__node[data-id="${id}"]`);
+  const setPos = (id, x, y) => { node(id).style.transform = css(x, y); };
+  const moves = [];
+  fakeFiber(p.d.querySelector('.react-flow'), {
+    nodes: SYSTEMS.map(([id, , temp]) => ({ id, data: { temporary_name: temp || null } })),
+    onNodesChange: (changes) => changes.forEach((c) => {
+      if (c.type === 'position') { moves.push(c.id); setPos(c.id, c.position.x, c.position.y); }
+    }),
+    onNodeDragStop: () => {},
+  });
+  await p.tick();
+  const btn = p.d.getElementById('wdt-btn');
+  return { p, node, setPos, moves, btn, waiting: () => btn.getAttribute('aria-disabled') === 'true' };
+}
+
+test('while someone else moves systems, Redraw waits until they stop', async () => {
+  const { p, setPos, moves, btn, waiting } = await openMap();
+  assert.equal(waiting(), false);
+  setPos('2', 500, 500); // a move pushed by the server, with no local input
+  await p.tick();
+  assert.equal(waiting(), true, 'greyed out');
+  p.hover(btn);
+  assert.equal(p.d.getElementById('wdt-tip').textContent, 'Someone else is moving systems: Redraw waits until they stop');
+  btn.click();
+  await p.tick(300);
+  assert.deepEqual(moves, [], 'a click does nothing');
+  assert.deepEqual(p.alerts, []);
+
+  await p.tick(2000);
+  setPos('3', 600, 600); // still moving: the wait starts over
+  await p.tick(2500);
+  assert.equal(waiting(), true, 'still waiting 2.5 s after the last move');
+  await p.tick(1700);
+  assert.equal(waiting(), false, 'back 4 s after the last move');
+  btn.click();
+  await p.tick(1500);
+  assert.ok(moves.length > 0, 'and Redraw works again');
+  assert.equal(waiting(), false, "its own moves don't count");
+  assert.deepEqual(p.alerts, []);
+  p.close();
+});
+
+test("this user's own drags and key presses don't count", async () => {
+  const { p, node, setPos, waiting } = await openMap();
+  const ev = (type, el = node('2')) => el.dispatchEvent(new p.w.MouseEvent(type, { bubbles: true }));
+  ev('mousedown');
+  setPos('2', 500, 500);
+  ev('mouseup');
+  setPos('2', 510, 510); // the server's echo after the drop
+  await p.tick();
+  assert.equal(waiting(), false, 'drag');
+  await p.tick(3100);
+  p.d.body.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+  setPos('2', 510, 495);
+  await p.tick();
+  assert.equal(waiting(), false, 'arrow key');
+  // A style change that isn't a move (React Flow raises a selected node's z-index)
+  await p.tick(3100);
+  node('4').style.zIndex = '1000';
+  await p.tick();
+  assert.equal(waiting(), false, 'z-index');
+  p.close();
+});
+
+test('a system someone else moves mid-redraw stops it, without an alert', async () => {
+  // The first system to move ends up somewhere else, as if another user dragged it there
+  let first = true;
+  const move = (id, pos, setPos) => {
+    if (!first) return setPos(id, pos);
+    first = false;
+    setPos(id, { x: 900, y: 900 });
+  };
+  const { pos, alerts, warnings, infos, waiting } = await redraw({}, [], { move, alerts: true, wait: 3500 });
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(warnings, []);
+  assert.equal(infos.length, 1);
+  assert.match(infos[0][0], /Someone else moved a system/);
+  assert.deepEqual(pos['C5'], [900, 900]);
+  assert.deepEqual(pos['0.3'], [160, 120], 'nothing else was moved');
+  assert.equal(waiting, true, 'and Redraw waits for them');
 });
